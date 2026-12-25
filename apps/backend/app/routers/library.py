@@ -7,8 +7,9 @@ import requests as http
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from ..db.models import PlantLibrary, PlantLibraryImage
+from ..db.models import PlantLibrary, PlantLibraryImage, User
 from ..db.session import get_db
+from ..services.auth import get_current_user, member_garden_ids
 from ..services.helpers import ext_from_content_type, get_or_404
 from ..services.files import save_plant_image
 from ..services.storage import delete_static
@@ -258,7 +259,7 @@ def api_library_list(
 # ── Library entry detail ──────────────────────────────────────────────────────
 
 @router.get('/library/{entry_id}')
-def api_library_detail(entry_id: int, db: Session = Depends(get_db)):
+def api_library_detail(entry_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     import json as _json
     from datetime import timedelta, datetime
     from ..services.helpers import FROST_DATES
@@ -302,7 +303,9 @@ def api_library_detail(entry_id: int, db: Session = Depends(get_db)):
 
     from ..db.models import Garden
     selected_zone = None
-    g = db.query(Garden).filter(Garden.usda_zone.isnot(None)).first()
+    g = (db.query(Garden)
+         .filter(Garden.id.in_(member_garden_ids(db, user)), Garden.usda_zone.isnot(None))
+         .order_by(Garden.id).first())
     if g and g.usda_zone:
         z = ''.join(filter(str.isdigit, g.usda_zone))
         selected_zone = int(z) if z else None

@@ -224,9 +224,12 @@ def api_plant_get(plant_id: int,
     entry = plant.library_entry
     today = date.today()
 
-    # Selected zone: first garden with a zone
+    # The plant's own garden sets its zone; a plant without one uses the user's first.
     selected_zone = None
-    g = db.query(Garden).filter(Garden.usda_zone.isnot(None)).first()
+    g = plant.garden or (db.query(Garden)
+                         .filter(Garden.id.in_(member_garden_ids(db, user)),
+                                 Garden.usda_zone.isnot(None))
+                         .order_by(Garden.id).first())
     if g and g.usda_zone:
         z = ''.join(filter(str.isdigit, g.usda_zone))
         selected_zone = int(z) if z else None
@@ -457,6 +460,12 @@ def api_plant_update(plant_id: int, body: dict,
         plant.expected_harvest = date.fromisoformat(v) if v else None
     if 'succession_label' in body:
         plant.succession_label = body.get('succession_label') or None
+    garden_id = body.get('garden_id')
+    if garden_id and int(garden_id) != plant.garden_id:
+        require_garden(db, user, int(garden_id), 'editor')
+        if any(bp.bed and bp.bed.garden_id != int(garden_id) for bp in plant.bed_plants):
+            raise HTTPException(409, 'Remove this plant from its bed before moving it to another garden')
+        plant.garden_id = int(garden_id)
     db.commit()
     return _serialize_plant(plant)
 

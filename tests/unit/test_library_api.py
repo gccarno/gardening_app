@@ -100,3 +100,10 @@ def test_paging_orders_same_named_entries_by_id(client, db):
     client.get('/api/library?per_page=2&page=1')
     order_by = next(s for s in statements if 'ORDER BY' in s).split('ORDER BY')[1]
     assert 'plant_library.id' in order_by
+
+
+def test_library_calendar_ignores_other_peoples_gardens(client, db, entries):
+    from apps.backend.app.db.models import Garden
+    db.add(Garden(name="Someone else's", usda_zone='9a'))
+    db.flush()
+    assert client.get(f'/api/library/{entries[0].id}').json()['selected_zone'] is None
