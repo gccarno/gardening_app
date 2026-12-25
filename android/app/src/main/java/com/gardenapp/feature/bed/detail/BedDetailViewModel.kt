@@ -390,17 +390,19 @@ class BedDetailViewModel @Inject constructor(
         val s = _uiState.value
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSavingCare = true)
-            val r = repository.saveCare(
-                bp.id,
-                lastWatered = s.careLastWatered.takeIf { it.isNotBlank() },
-                lastFertilized = s.careLastFertilized.takeIf { it.isNotBlank() },
-                lastHarvest = s.careLastHarvest.takeIf { it.isNotBlank() },
-                healthNotes = s.careHealthNotes.takeIf { it.isNotBlank() },
-                stage = s.careStage.takeIf { it.isNotBlank() },
-                plantedDate = s.carePlantedDate.takeIf { it.isNotBlank() },
-                transplantDate = s.careTransplantDate.takeIf { it.isNotBlank() },
-                plantNotes = s.carePlantNotes.takeIf { it.isNotBlank() },
-            )
+            // Only what changed: resending "last watered" would log another watering.
+            val changed = listOf(
+                Triple("last_watered", bp.lastWatered, s.careLastWatered),
+                Triple("last_fertilized", bp.lastFertilized, s.careLastFertilized),
+                Triple("last_harvest", bp.lastHarvest, s.careLastHarvest),
+                Triple("health_notes", bp.healthNotes, s.careHealthNotes),
+                Triple("stage", bp.stage, s.careStage),
+                Triple("planted_date", bp.plantedDate, s.carePlantedDate),
+                Triple("transplant_date", bp.transplantDate, s.careTransplantDate),
+                Triple("plant_notes", bp.plantNotes, s.carePlantNotes),
+            ).filter { (_, old, new) -> (old ?: "") != new }
+                .associate { (key, _, new) -> key to new.ifBlank { null } }
+            val r = repository.saveCare(bp.id, changed)
             _uiState.value = when (r) {
                 is NetworkResult.Error -> _uiState.value.copy(
                     isSavingCare = false, error = r.message ?: "Could not save care",

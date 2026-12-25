@@ -264,4 +264,23 @@ class BedDetailViewModelTest {
 
         coVerify(exactly = 1) { repository.saveMoistureCheckin(7, any(), any()) }
     }
+
+    @Test
+    fun `saving care sends only what changed, and clears an emptied field`() = runTest(dispatcher) {
+        coEvery { repository.getBedPlant(42) } returns NetworkResult.Success(
+            BedPlantDetail(id = 42, plantId = 5, plantName = "Zucchini",
+                lastWatered = "2026-12-01", healthNotes = "Aphids", stage = "seedling"),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onCellTap(0, 0)
+        advanceUntilIdle()
+
+        vm.onCareNotesChange("")
+        vm.onCareStageChange("flowering")
+        vm.saveCare()
+        advanceUntilIdle()
+
+        coVerify { repository.saveCare(42, mapOf("health_notes" to null, "stage" to "flowering")) }
+    }
 }

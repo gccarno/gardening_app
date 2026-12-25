@@ -109,8 +109,8 @@ def test_put_bed_update(db, bed, user):
 
 # ── 6. GET /library/{entry_id} — plant detail ────────────────────────────────
 
-def test_get_library_detail(db, library_plant):
-    result = api_library_detail(library_plant.id, db=db)
+def test_get_library_detail(db, user, library_plant):
+    result = api_library_detail(library_plant.id, user=user, db=db)
 
     assert result['id'] == library_plant.id
     assert result['name'] == 'Tomato'

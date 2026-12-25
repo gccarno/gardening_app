@@ -78,8 +78,7 @@ class TapAndScrollTest {
         rule.setContent {
             GanttChart(
                 plants = (1..40).map { Plant(id = it, name = "Plant $it", plantedDate = today.toString()) },
-                lastFrostDate = null,
-                firstFrostDate = null,
+                gardens = emptyList(),
                 modifier = Modifier.size(360.dp, 400.dp),
             )
         }

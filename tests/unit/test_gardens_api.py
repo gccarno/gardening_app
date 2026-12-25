@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from apps.backend.app.routers import gardens as gardens_router
-from apps.backend.app.db.models import Plant, Task
+from apps.backend.app.db.models import Garden, Plant, Task
 
 
 @pytest.fixture(autouse=True)
@@ -198,3 +198,39 @@ def test_late_lookup_does_not_overwrite_a_newer_zip(db, engine, garden, monkeypa
     db.expire_all()
     assert garden.zip_code == '94110'
     assert garden.city == 'Chicago'
+
+
+def test_delete_garden_removes_everything_in_it(client, db, garden, plant_in_bed, upcoming_task):
+    """Rows left without a garden are visible to every logged-in user."""
+    from sqlalchemy import text
+
+    from apps.backend.app.db.models import (
+        BedPlant, CanvasPlant, CompostBin, GardenBed, JournalEntry, PlantLibrary,
+        PlantObservation, SeedTray,
+    )
+    other = Garden(name='Kept')
+    db.add(other)
+    db.flush()
+    bp = plant_in_bed.bed_plants[0]
+    kept_task = Task(title='Kept', garden_id=other.id, plant_id=plant_in_bed.id, bed_id=bp.bed_id)
+    db.add_all([
+        kept_task,
+        Plant(name='Kept', garden_id=other.id),
+        JournalEntry(garden_id=garden.id, plant_id=plant_in_bed.id, title='J', entry_date=date.today()),
+        SeedTray(garden_id=garden.id, plant_name='S', slot_number=1, sow_date=date.today()),
+        CompostBin(garden_id=garden.id, name='C', started_date=date.today()),
+        CanvasPlant(garden_id=garden.id, plant_id=plant_in_bed.id, pos_x=1, pos_y=1),
+        PlantObservation(bed_plant_id=bp.id, observation_date=date.today(), observation_type='healthy'),
+    ])
+    db.commit()
+    db.execute(text('PRAGMA foreign_keys=ON'))  # as Postgres does
+
+    assert client.delete(f'/api/gardens/{garden.id}').status_code == 200
+
+    db.expire_all()
+    for model in (GardenBed, BedPlant, PlantObservation, JournalEntry, SeedTray, CompostBin, CanvasPlant):
+        assert db.query(model).count() == 0, model.__name__
+    assert [p.name for p in db.query(Plant)] == ['Kept']
+    assert [t.title for t in db.query(Task)] == ['Kept']
+    assert kept_task.plant_id is None and kept_task.bed_id is None
+    assert db.query(PlantLibrary).count() == 1

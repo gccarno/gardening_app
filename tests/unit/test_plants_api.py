@@ -1,7 +1,7 @@
 """Plant CRUD, status transitions, care sync, and bulk operations."""
 from datetime import date, timedelta
 
-from apps.backend.app.db.models import BedPlant, Plant
+from apps.backend.app.db.models import BedPlant, Garden, GardenMember, Plant
 
 
 def test_create_plant(client, garden, library_plant):
@@ -131,3 +131,54 @@ def test_delete_plant_cascades_bed_placements_and_observations(client, db, plant
     from apps.backend.app.db.models import BedPlant, PlantObservation
     assert db.query(BedPlant).count() == 0
     assert db.query(PlantObservation).count() == 0
+
+
+def _second_garden(db, user, role='owner', **fields):
+    g = Garden(name='Second', **fields)
+    db.add(g)
+    db.flush()
+    if role:
+        db.add(GardenMember(garden_id=g.id, user_id=user.id, role=role))
+        db.flush()
+    return g
+
+
+def test_move_plant_to_another_garden(client, db, user, garden):
+    second = _second_garden(db, user)
+    p = Plant(name='Mint', garden_id=garden.id)
+    db.add(p)
+    db.flush()
+    r = client.put(f'/api/plants/{p.id}', json={'name': 'Mint', 'garden_id': second.id})
+    assert r.status_code == 200
+    assert p.garden_id == second.id
+
+
+def test_cannot_move_plant_to_a_garden_you_cannot_edit(client, db, user, garden):
+    p = Plant(name='Mint', garden_id=garden.id)
+    db.add(p)
+    db.commit()
+    for role, status in ((None, 404), ('viewer', 403)):
+        other = _second_garden(db, user, role)
+        db.commit()
+        assert client.put(f'/api/plants/{p.id}', json={'garden_id': other.id}).status_code == status
+        db.rollback()
+        assert p.garden_id == garden.id
+
+
+def test_plant_in_a_bed_stays_in_the_beds_garden(client, db, user, garden, plant_in_bed):
+    second = _second_garden(db, user)
+    db.commit()
+    url = f'/api/plants/{plant_in_bed.id}'
+    assert client.put(url, json={'garden_id': second.id}).status_code == 409
+    db.rollback()
+    assert plant_in_bed.garden_id == garden.id
+    # The edit form always sends the garden, so an unchanged one must still save.
+    assert client.put(url, json={'name': 'Roma', 'garden_id': garden.id}).json()['name'] == 'Roma'
+
+
+def test_plant_calendar_uses_its_own_gardens_zone(client, db, user, garden, library_plant):
+    second = _second_garden(db, user, usda_zone='9a')
+    p = Plant(name='Fig', garden_id=second.id, library_id=library_plant.id)
+    db.add(p)
+    db.flush()
+    assert client.get(f'/api/plants/{p.id}').json()['library']['selected_zone'] == 9
