@@ -93,7 +93,6 @@ class PlantFormViewModel @Inject constructor(
                     name = state.name.trim(),
                     notes = state.notes.ifBlank { null },
                     plantedDate = state.plantedDate.ifBlank { null },
-                    expectedHarvest = null,
                 )
             } else {
                 plantRepository.createPlant(

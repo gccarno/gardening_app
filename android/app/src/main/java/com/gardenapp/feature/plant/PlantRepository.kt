@@ -33,7 +33,7 @@ class PlantRepository @Inject constructor(
 
     suspend fun refresh(): NetworkResult<List<Plant>> = try {
         val fresh = api.getPlants()
-        plantDao.upsertAll(fresh.map { it.toEntity() })
+        plantDao.replaceAll(fresh.map { it.toEntity() })
         NetworkResult.Success(fresh)
     } catch (e: Exception) {
         e.toNetworkError("PlantRepository")
@@ -114,13 +114,11 @@ class PlantRepository @Inject constructor(
         name: String,
         notes: String?,
         plantedDate: String?,
-        expectedHarvest: String?,
     ): NetworkResult<Plant> = try {
         val body = buildMap<String, Any?> {
             put("name", name)
             put("notes", notes)
             put("planted_date", plantedDate)
-            put("expected_harvest", expectedHarvest)
         }
         val result = api.updatePlant(id, body)
         plantDao.upsertAll(listOf(result.toEntity()))

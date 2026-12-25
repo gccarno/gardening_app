@@ -37,7 +37,7 @@ class GardenRepository @Inject constructor(
 
     suspend fun refreshGardens(): NetworkResult<List<Garden>> = try {
         val fresh = api.getGardens()
-        gardenDao.upsertGardens(fresh.map { it.toEntity() })
+        gardenDao.replaceAll(fresh.map { it.toEntity() })
         NetworkResult.Success(fresh)
     } catch (e: Exception) {
         e.toNetworkError("GardenRepository")

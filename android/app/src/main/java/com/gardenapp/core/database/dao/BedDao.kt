@@ -29,4 +29,11 @@ interface BedDao {
 
     @Query("DELETE FROM beds")
     suspend fun deleteAll()
+
+    /** Swap in a garden's full server list, so beds deleted on the server go too. */
+    @Transaction
+    suspend fun replaceBedsForGarden(gardenId: Int, beds: List<BedEntity>) {
+        deleteBedsByGarden(gardenId)
+        upsertBeds(beds)
+    }
 }

@@ -21,7 +21,7 @@ class TaskRepository @Inject constructor(
 
     suspend fun refresh(): NetworkResult<List<Task>> = try {
         val fresh = api.getTasks()
-        taskDao.upsertAll(fresh.map { it.toEntity() })
+        taskDao.replaceAll(fresh.map { it.toEntity() })
         NetworkResult.Success(fresh)
     } catch (e: Exception) {
         e.toNetworkError("TaskRepository")

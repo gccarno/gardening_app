@@ -170,23 +170,20 @@ private fun DrawScope.drawBeds(
         drawRect(strokeColor, topLeft = Offset(x, y), size = Size(w, h),
             style = Stroke(width = strokeWidth, pathEffect = pathEffect))
 
-        // Label
+        // Label. Draw the measured layout: drawText(textMeasurer, …) sizes its text from
+        // the space left of the canvas edge and throws once that is negative.
         val label = bed.name
         val measured = textMeasurer.measure(label, labelStyle)
         drawText(
-            textMeasurer = textMeasurer,
-            text = label,
+            textLayoutResult = measured,
             topLeft = Offset(x + w / 2 - measured.size.width / 2, y + h / 2 - measured.size.height / 2),
-            style = labelStyle,
         )
         // Dimensions sub-label
         val dimLabel = "${bed.widthFt.toInt()}×${bed.heightFt.toInt()}ft"
         val dimMeasured = textMeasurer.measure(dimLabel, labelStyle.copy(fontSize = 8.sp))
         drawText(
-            textMeasurer = textMeasurer,
-            text = dimLabel,
+            textLayoutResult = dimMeasured,
             topLeft = Offset(x + w / 2 - dimMeasured.size.width / 2, y + h / 2 + measured.size.height / 2),
-            style = labelStyle.copy(fontSize = 8.sp),
         )
     }
 }
@@ -216,10 +213,8 @@ private fun DrawScope.drawCanvasPlants(
         val label = (plant.label ?: plant.name).take(12)
         val measured = textMeasurer.measure(label, labelStyle.copy(fontSize = 8.sp))
         drawText(
-            textMeasurer = textMeasurer,
-            text = label,
+            textLayoutResult = measured,
             topLeft = Offset(cx - measured.size.width / 2f, cy - measured.size.height / 2f),
-            style = labelStyle.copy(fontSize = 8.sp),
         )
     }
 }
