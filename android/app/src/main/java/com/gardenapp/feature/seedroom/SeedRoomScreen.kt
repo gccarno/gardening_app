@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gardenapp.core.model.SeedTray
+import com.gardenapp.core.ui.theme.textColorOn
 
 private val SEED_STAGES = listOf("sowing", "germinating", "seedling", "hardening", "ready")
 
@@ -141,7 +142,7 @@ private fun StagePill(stage: String, color: Color) {
             stage,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
+            color = textColorOn(color),
         )
     }
 }

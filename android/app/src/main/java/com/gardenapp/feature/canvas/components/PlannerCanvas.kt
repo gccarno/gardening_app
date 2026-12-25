@@ -61,7 +61,12 @@ fun PlannerCanvas(
     val textMeasurer = rememberTextMeasurer()
     val primaryColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-    val labelStyle = TextStyle(fontSize = 10.sp, color = Color.White)
+    // A backing keeps names readable on any bed or plant colour.
+    val labelStyle = TextStyle(
+        fontSize = 10.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+        background = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+    )
 
     fun screenToWorld(screenPos: Offset) = Offset(
         x = (screenPos.x - transform.translateX) / (transform.scale * PIXELS_PER_FOOT),

@@ -194,7 +194,7 @@ private fun GanttTab(plants: List<Plant>, gardens: List<Garden>) {
     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         // Legend
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-            LegendDot(color = MaterialTheme.colorScheme.primary, label = "Today")
+            LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF5722), label = "Today")
             if (gardens.any { it.lastFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFF2196F3), label = "Last frost")
             if (gardens.any { it.firstFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF9800), label = "First frost")
         }
