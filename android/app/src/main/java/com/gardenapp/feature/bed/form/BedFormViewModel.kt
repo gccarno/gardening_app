@@ -38,6 +38,8 @@ class BedFormViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(BedFormUiState(isEditing = bedId != null))
     val uiState: StateFlow<BedFormUiState> = _uiState.asStateFlow()
 
+    private var loaded = false
+
     init {
         bedId?.let { loadBed(it) }
     }
@@ -47,6 +49,7 @@ class BedFormViewModel @Inject constructor(
             when (val r = repository.getBed(id)) {
                 is NetworkResult.Success -> {
                     val b = r.data
+                    loaded = true
                     _uiState.value = _uiState.value.copy(
                         name = b.name,
                         widthFt = b.widthFt.toString(),
@@ -79,6 +82,13 @@ class BedFormViewModel @Inject constructor(
         if (s.name.isBlank()) { update { copy(error = "Name is required") }; return }
         val w = s.widthFt.toFloatOrNull() ?: run { update { copy(error = "Invalid width") }; return }
         val h = s.heightFt.toFloatOrNull() ?: run { update { copy(error = "Invalid height") }; return }
+        if (s.soilPh.isNotEmpty() && s.soilPh.toFloatOrNull() == null) {
+            update { copy(error = "Invalid soil pH") }; return
+        }
+        if (bedId != null && !loaded) {
+            // The blank fields are not the bed's own, and saving would clear those.
+            update { copy(error = "This bed hasn't loaded yet") }; return
+        }
 
         // One field set for both create and update, so the soil profile the user
         // typed is persisted either way.
@@ -86,11 +96,12 @@ class BedFormViewModel @Inject constructor(
             put("name", s.name.trim())
             put("width_ft", w)
             put("height_ft", h)
-            s.soilNotes.takeIf { it.isNotBlank() }?.let { put("soil_notes", it) }
-            s.soilPh.toFloatOrNull()?.let { put("soil_ph", it) }
-            s.clayPct.toFloatOrNull()?.let { put("clay_pct", it) }
-            s.compostPct.toFloatOrNull()?.let { put("compost_pct", it) }
-            s.sandPct.toFloatOrNull()?.let { put("sand_pct", it) }
+            // Null clears a field the user emptied.
+            put("soil_notes", s.soilNotes.ifBlank { null })
+            put("soil_ph", s.soilPh.toFloatOrNull())
+            put("clay_pct", s.clayPct.toFloatOrNull())
+            put("compost_pct", s.compostPct.toFloatOrNull())
+            put("sand_pct", s.sandPct.toFloatOrNull())
         }
 
         viewModelScope.launch {

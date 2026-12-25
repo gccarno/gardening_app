@@ -9,6 +9,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
@@ -28,8 +29,9 @@ class PlantRepositoryTest {
         val body = slot<Map<String, Any?>>()
         coEvery { api.updatePlant(1, capture(body)) } returns Plant(id = 1, name = "Basil")
 
-        repository.updatePlant(1, "Basil", null, "2026-12-01")
+        repository.updatePlant(1, "Basil", 2, null, "2026-12-01")
 
         assertFalse(body.captured.containsKey("expected_harvest"))
+        assertEquals(2, body.captured["garden_id"])
     }
 }

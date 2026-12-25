@@ -14,6 +14,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 data class CanvasPlannerUiState(
@@ -44,6 +46,12 @@ class CanvasPlannerViewModel @Inject constructor(
 
     private val undoStack = ArrayDeque<CanvasSnapshot>()
     private val redoStack = ArrayDeque<CanvasSnapshot>()
+
+    /** The layout before the drag in progress, which is what undo goes back to. */
+    private var beforeDrag: CanvasSnapshot? = null
+
+    /** Keeps saves in order, so a quick undo can't be overtaken by the move it reverses. */
+    private val saveLock = Mutex()
 
     init {
         Log.d(TAG, "init gardenId=$gardenId")
@@ -98,6 +106,7 @@ class CanvasPlannerViewModel @Inject constructor(
 
     // Local move (during drag, no API call)
     fun moveBedLocal(bedId: Int, delta: Offset) {
+        if (beforeDrag == null) beforeDrag = currentSnapshot()
         val beds = _uiState.value.placedBeds.map { bed ->
             if (bed.id == bedId) bed.copy(posX = (bed.posX ?: 0f) + delta.x, posY = (bed.posY ?: 0f) + delta.y)
             else bed
@@ -106,6 +115,7 @@ class CanvasPlannerViewModel @Inject constructor(
     }
 
     fun movePlantLocal(plantId: Int, delta: Offset) {
+        if (beforeDrag == null) beforeDrag = currentSnapshot()
         val plants = _uiState.value.canvasPlants.map { plant ->
             if (plant.id == plantId) plant.copy(posX = plant.posX + delta.x, posY = plant.posY + delta.y)
             else plant
@@ -114,19 +124,28 @@ class CanvasPlannerViewModel @Inject constructor(
     }
 
     // Commit after drag ends — sync to API and push undo
-    fun commitBedMove(bedId: Int) {
-        val bed = _uiState.value.placedBeds.find { it.id == bedId } ?: return
-        pushUndo()
-        viewModelScope.launch {
-            repository.updateBedPosition(bedId, bed.posX ?: 0f, bed.posY ?: 0f)
-        }
+    fun commitMove() {
+        val before = beforeDrag ?: return
+        beforeDrag = null
+        pushUndo(before)
+        savePositionsChangedSince(before)
     }
 
-    fun commitPlantMove(plantId: Int) {
-        val plant = _uiState.value.canvasPlants.find { it.id == plantId } ?: return
-        pushUndo()
+    private fun savePositionsChangedSince(before: CanvasSnapshot) {
+        val beds = _uiState.value.placedBeds.filter { bed ->
+            before.beds.none { it.id == bed.id && it.posX == bed.posX && it.posY == bed.posY }
+        }
+        val plants = _uiState.value.canvasPlants.filter { plant ->
+            before.canvasPlants.none { it.id == plant.id && it.posX == plant.posX && it.posY == plant.posY }
+        }
         viewModelScope.launch {
-            repository.updateCanvasPlantPosition(plantId, plant.posX, plant.posY)
+            saveLock.withLock {
+                val results = beds.map { repository.updateBedPosition(it.id, it.posX ?: 0f, it.posY ?: 0f) } +
+                    plants.map { repository.updateCanvasPlantPosition(it.id, it.posX, it.posY) }
+                if (results.any { it is NetworkResult.Error }) {
+                    _uiState.value = _uiState.value.copy(error = "Couldn't save the new position")
+                }
+            }
         }
     }
 
@@ -137,11 +156,10 @@ class CanvasPlannerViewModel @Inject constructor(
         val newPosY = (_uiState.value.placedBeds.size * 12f) + 2f
         val updatedBed = bed.copy(posX = newPosX, posY = newPosY)
         val newPlaced = _uiState.value.placedBeds + updatedBed
-        pushUndo()
+        val before = currentSnapshot()
+        pushUndo(before)
         _uiState.value = _uiState.value.copy(placedBeds = newPlaced)
-        viewModelScope.launch {
-            repository.updateBedPosition(bed.id, newPosX, newPosY)
-        }
+        savePositionsChangedSince(before)
     }
 
     fun toggleRightPanel() {
@@ -165,8 +183,8 @@ class CanvasPlannerViewModel @Inject constructor(
 
     fun dismissError() { _uiState.value = _uiState.value.copy(error = null) }
 
-    private fun pushUndo() {
-        undoStack.addLast(currentSnapshot())
+    private fun pushUndo(before: CanvasSnapshot) {
+        undoStack.addLast(before)
         if (undoStack.size > 20) undoStack.removeFirst()
         redoStack.clear()
         updateUndoRedoState()
@@ -178,10 +196,12 @@ class CanvasPlannerViewModel @Inject constructor(
     )
 
     private fun restoreSnapshot(snapshot: CanvasSnapshot) {
+        val before = currentSnapshot()
         _uiState.value = _uiState.value.copy(
             placedBeds = snapshot.beds,
             canvasPlants = snapshot.canvasPlants,
         )
+        savePositionsChangedSince(before)
     }
 
     private fun updateUndoRedoState() {

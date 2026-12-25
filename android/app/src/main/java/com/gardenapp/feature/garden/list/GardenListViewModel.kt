@@ -50,8 +50,11 @@ class GardenListViewModel @Inject constructor(
     fun deleteGarden(id: Int) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(deletingId = id)
-            repository.deleteGarden(id)
-            _uiState.value = _uiState.value.copy(deletingId = null)
+            val failed = repository.deleteGarden(id) is NetworkResult.Error
+            _uiState.value = _uiState.value.copy(
+                deletingId = null,
+                error = if (failed) "Couldn't delete this garden" else null,
+            )
         }
     }
 

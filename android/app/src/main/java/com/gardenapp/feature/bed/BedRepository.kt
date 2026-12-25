@@ -187,33 +187,11 @@ class BedRepository @Inject constructor(
         NetworkResult.Error(e.message ?: "Load failed")
     }
 
-    /**
-     * Only non-null values are sent. The backend writes exactly the keys present in
-     * the body, so omitting a field leaves it untouched.
-     */
-    suspend fun saveCare(
-        bedPlantId: Int,
-        lastWatered: String? = null,
-        lastFertilized: String? = null,
-        lastHarvest: String? = null,
-        healthNotes: String? = null,
-        stage: String? = null,
-        plantedDate: String? = null,
-        transplantDate: String? = null,
-        plantNotes: String? = null,
-    ): NetworkResult<Unit> =
+    /** The backend writes exactly the keys in [fields]; a null value clears one. */
+    suspend fun saveCare(bedPlantId: Int, fields: Map<String, String?>): NetworkResult<Unit> =
         try {
-            Log.d(TAG, "saveCare bedPlantId=$bedPlantId")
-            val body = mutableMapOf<String, Any?>()
-            lastWatered?.let { body["last_watered"] = it }
-            lastFertilized?.let { body["last_fertilized"] = it }
-            lastHarvest?.let { body["last_harvest"] = it }
-            healthNotes?.let { body["health_notes"] = it }
-            stage?.let { body["stage"] = it }
-            plantedDate?.let { body["planted_date"] = it }
-            transplantDate?.let { body["transplant_date"] = it }
-            plantNotes?.let { body["plant_notes"] = it }
-            api.updateBedPlantCare(bedPlantId, body)
+            Log.d(TAG, "saveCare bedPlantId=$bedPlantId fields=${fields.keys}")
+            api.updateBedPlantCare(bedPlantId, fields)
             Log.d(TAG, "saveCare ok")
             NetworkResult.Success(Unit)
         } catch (e: Exception) {

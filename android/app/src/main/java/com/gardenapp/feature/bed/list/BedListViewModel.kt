@@ -66,8 +66,11 @@ class BedListViewModel @Inject constructor(
     fun deleteBed(id: Int) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(deletingId = id)
-            repository.deleteBed(id)
-            _uiState.value = _uiState.value.copy(deletingId = null)
+            val failed = repository.deleteBed(id) is NetworkResult.Error
+            _uiState.value = _uiState.value.copy(
+                deletingId = null,
+                error = if (failed) "Couldn't delete this bed" else null,
+            )
         }
     }
 

@@ -33,7 +33,7 @@ class CanvasPlannerRepository @Inject constructor(private val api: ApiService) {
     }
 
     suspend fun updateBedPosition(bedId: Int, posX: Float, posY: Float): NetworkResult<Unit> = try {
-        api.updateBedPosition(bedId, mapOf("pos_x" to posX, "pos_y" to posY))
+        api.updateBedPosition(bedId, mapOf("x" to posX, "y" to posY))
         NetworkResult.Success(Unit)
     } catch (e: Exception) {
         Log.e(TAG, "updateBedPosition bedId=$bedId error: ${e.message}")
@@ -41,7 +41,7 @@ class CanvasPlannerRepository @Inject constructor(private val api: ApiService) {
     }
 
     suspend fun updateCanvasPlantPosition(plantId: Int, posX: Float, posY: Float): NetworkResult<Unit> = try {
-        api.updateCanvasPlantPosition(plantId, mapOf("pos_x" to posX, "pos_y" to posY))
+        api.updateCanvasPlantPosition(plantId, mapOf("x" to posX, "y" to posY))
         NetworkResult.Success(Unit)
     } catch (e: Exception) {
         Log.e(TAG, "updateCanvasPlantPosition plantId=$plantId error: ${e.message}")

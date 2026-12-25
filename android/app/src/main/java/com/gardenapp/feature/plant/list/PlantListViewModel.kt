@@ -2,6 +2,7 @@ package com.gardenapp.feature.plant.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.SyncChange
 import com.gardenapp.core.network.NetworkResult
@@ -21,8 +22,7 @@ data class PlantListUiState(
     val tab: PlantTab = PlantTab.Planning,
     val isLoading: Boolean = false,
     val error: String? = null,
-    val lastFrostDate: String? = null,
-    val firstFrostDate: String? = null,
+    val gardens: List<Garden> = emptyList(),
     // Sync
     val syncOpen: Boolean = false,
     val syncChanges: List<SyncChange> = emptyList(),
@@ -48,11 +48,7 @@ class PlantListViewModel @Inject constructor(
         }
         viewModelScope.launch {
             gardenRepository.gardens.collectLatest { gardens ->
-                val first = gardens.firstOrNull()
-                _uiState.value = _uiState.value.copy(
-                    lastFrostDate = first?.lastFrostDate,
-                    firstFrostDate = first?.firstFrostDate,
-                )
+                _uiState.value = _uiState.value.copy(gardens = gardens)
             }
         }
     }

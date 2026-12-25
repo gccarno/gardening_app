@@ -28,7 +28,7 @@ fun GardenCard(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete Garden") },
-            text = { Text("Delete \"${garden.name}\"? This cannot be undone.") },
+            text = { Text("Delete \"${garden.name}\" and everything in it, including its beds, plants and tasks? This cannot be undone.") },
             confirmButton = {
                 TextButton(
                     onClick = { showDeleteDialog = false; onDelete() },

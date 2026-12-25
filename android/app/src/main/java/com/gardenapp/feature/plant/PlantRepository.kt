@@ -112,11 +112,13 @@ class PlantRepository @Inject constructor(
     suspend fun updatePlant(
         id: Int,
         name: String,
+        gardenId: Int?,
         notes: String?,
         plantedDate: String?,
     ): NetworkResult<Plant> = try {
         val body = buildMap<String, Any?> {
             put("name", name)
+            gardenId?.let { put("garden_id", it) }
             put("notes", notes)
             put("planted_date", plantedDate)
         }

@@ -1,23 +1,30 @@
 package com.gardenapp.feature.canvas.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -26,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.gardenapp.core.model.Bed
 import com.gardenapp.core.model.CanvasPlant
 import com.gardenapp.core.model.ViewTransform
+import kotlin.math.abs
 
 const val PIXELS_PER_FOOT = 80f
 
@@ -46,9 +54,8 @@ fun PlannerCanvas(
     onBedSelected: (Int?) -> Unit,
     onPlantSelected: (Int?) -> Unit,
     onBedMoveLocal: (Int, Offset) -> Unit,
-    onBedMoveCommit: (Int) -> Unit,
     onPlantMoveLocal: (Int, Offset) -> Unit,
-    onPlantMoveCommit: (Int) -> Unit,
+    onMoveCommit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -73,54 +80,72 @@ fun PlannerCanvas(
         (dx * dx + dy * dy) <= p.radiusFt * p.radiusFt
     }
 
+    // The gesture handlers below live as long as the screen. Restarting them when the
+    // state changes would drop a drag or pinch after its first step.
+    val currentTransform by rememberUpdatedState(transform)
+    val onTap by rememberUpdatedState { screenPos: Offset ->
+        val wp = screenToWorld(screenPos)
+        val hitBed = hitTestBed(wp)
+        val hitPlant = hitTestPlant(wp)
+        when {
+            hitBed != null -> onBedSelected(if (selectedBedId == hitBed.id) null else hitBed.id)
+            hitPlant != null -> onPlantSelected(if (selectedPlantId == hitPlant.id) null else hitPlant.id)
+            else -> { onBedSelected(null); onPlantSelected(null) }
+        }
+    }
+    // Moves the selected item; false when nothing is selected.
+    val moveSelected by rememberUpdatedState { worldDelta: Offset ->
+        when {
+            selectedBedId != null -> { onBedMoveLocal(selectedBedId, worldDelta); true }
+            selectedPlantId != null -> { onPlantMoveLocal(selectedPlantId, worldDelta); true }
+            else -> false
+        }
+    }
+    val currentOnTransformChange by rememberUpdatedState(onTransformChange)
+    val currentOnMoveCommit by rememberUpdatedState(onMoveCommit)
+
     Box(modifier = modifier
         // Tap → select/deselect
-        .pointerInput(placedBeds, canvasPlants, transform, selectedBedId, selectedPlantId) {
-            detectTapGestures { screenPos ->
-                val wp = screenToWorld(screenPos)
-                val hitBed = hitTestBed(wp)
-                val hitPlant = hitTestPlant(wp)
-                when {
-                    hitBed != null -> onBedSelected(if (selectedBedId == hitBed.id) null else hitBed.id)
-                    hitPlant != null -> onPlantSelected(if (selectedPlantId == hitPlant.id) null else hitPlant.id)
-                    else -> { onBedSelected(null); onPlantSelected(null) }
-                }
-            }
-        }
-        // Drag → move selected item or pan
-        .pointerInput(selectedBedId, selectedPlantId, transform) {
-            detectDragGestures(
-                onDragEnd = {
-                    selectedBedId?.let { onBedMoveCommit(it) }
-                    selectedPlantId?.let { onPlantMoveCommit(it) }
-                },
-            ) { _, dragAmount ->
-                when {
-                    selectedBedId != null -> {
-                        onBedMoveLocal(selectedBedId, dragAmount / (transform.scale * PIXELS_PER_FOOT))
+        .pointerInput(Unit) { detectTapGestures { onTap(it) } }
+        // One finger moves the selected item or pans; two fingers zoom and pan.
+        // One handler for both: as two, the pinch detector consumed the drags.
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                // Several events can arrive before the next recomposition.
+                var live = currentTransform
+                var pan = Offset.Zero
+                var zoom = 1f
+                var pastSlop = false
+                do {
+                    val event = awaitPointerEvent()
+                    val panStep = event.calculatePan()
+                    val zoomStep = event.calculateZoom()
+                    if (!pastSlop) {
+                        pan += panStep
+                        zoom *= zoomStep
+                        val zoomMotion = abs(1 - zoom) * event.calculateCentroidSize(useCurrent = false)
+                        pastSlop = pan.getDistance() > viewConfiguration.touchSlop ||
+                            zoomMotion > viewConfiguration.touchSlop
                     }
-                    selectedPlantId != null -> {
-                        onPlantMoveLocal(selectedPlantId, dragAmount / (transform.scale * PIXELS_PER_FOOT))
+                    if (pastSlop) {
+                        val pinching = event.changes.count { it.pressed } > 1
+                        if (pinching || !moveSelected(panStep / (live.scale * PIXELS_PER_FOOT))) {
+                            val scale = (live.scale * zoomStep).coerceIn(0.3f, 2f)
+                            val ratio = scale / live.scale
+                            val centroid = event.calculateCentroid(useCurrent = false)
+                                .takeIf { it.isSpecified } ?: Offset.Zero
+                            live = ViewTransform(
+                                scale = scale,
+                                translateX = centroid.x - ratio * (centroid.x - live.translateX) + panStep.x,
+                                translateY = centroid.y - ratio * (centroid.y - live.translateY) + panStep.y,
+                            )
+                            currentOnTransformChange(live)
+                        }
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
                     }
-                    else -> onTransformChange(transform.copy(
-                        translateX = transform.translateX + dragAmount.x,
-                        translateY = transform.translateY + dragAmount.y,
-                    ))
-                }
-            }
-        }
-        // Pinch-to-zoom
-        .pointerInput(transform) {
-            detectTransformGestures { centroid, _, zoom, _ ->
-                if (zoom != 1f) {
-                    val newScale = (transform.scale * zoom).coerceIn(0.3f, 2f)
-                    val ratio = newScale / transform.scale
-                    onTransformChange(ViewTransform(
-                        scale = newScale,
-                        translateX = centroid.x - ratio * (centroid.x - transform.translateX),
-                        translateY = centroid.y - ratio * (centroid.y - transform.translateY),
-                    ))
-                }
+                } while (event.changes.any { it.pressed })
+                currentOnMoveCommit()
             }
         },
     ) {

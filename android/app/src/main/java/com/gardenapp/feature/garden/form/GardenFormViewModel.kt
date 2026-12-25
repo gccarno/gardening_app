@@ -94,7 +94,7 @@ class GardenFormViewModel @Inject constructor(
                         put("zip_code", state.zipCode.takeIf { it.length == 5 })
                         put("unit", state.unit)
                         state.wateringFrequencyDays.toIntOrNull()?.let { put("watering_frequency_days", it) }
-                        state.waterSource.takeIf { it.isNotBlank() }?.let { put("water_source", it) }
+                        put("water_source", state.waterSource.ifBlank { null })
                     },
                 )
             }

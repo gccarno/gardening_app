@@ -23,6 +23,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -38,8 +39,7 @@ private const val WEEK_WIDTH_DP = 28
 @Composable
 fun GanttChart(
     plants: List<Plant>,
-    lastFrostDate: String?,
-    firstFrostDate: String?,
+    gardens: List<Garden>,
     modifier: Modifier = Modifier,
 ) {
     val today = remember { LocalDate.now() }
@@ -100,8 +100,12 @@ fun GanttChart(
                         val rowPx = ROW_HEIGHT_DP.dp.toPx()
 
                         // Pre-compute frost week offsets
-                        val lastFrostWeek = lastFrostDate?.let { parseFrostWeek(it, yearStart) }
-                        val firstFrostWeek = firstFrostDate?.let { parseFrostWeek(it, yearStart) }
+                        val frostWeeks = gardens.associate { garden ->
+                            garden.id to Pair(
+                                garden.lastFrostDate?.let { parseFrostWeek(it, yearStart) },
+                                garden.firstFrostDate?.let { parseFrostWeek(it, yearStart) },
+                            )
+                        }
 
                         onDrawBehind {
                             // Draw alternating row backgrounds
@@ -124,25 +128,20 @@ fun GanttChart(
                                 strokeWidth = 2.dp.toPx(),
                             )
 
-                            // Draw frost lines
+                            // Frost lines, row by row: each plant follows its own garden
                             val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f), 0f)
-                            lastFrostWeek?.let { week ->
-                                drawLine(
-                                    color = Color(0xBB2196F3.toInt()),
-                                    start = Offset(week * weekPx, 0f),
-                                    end = Offset(week * weekPx, size.height),
-                                    strokeWidth = 1.5.dp.toPx(),
-                                    pathEffect = dashEffect,
-                                )
-                            }
-                            firstFrostWeek?.let { week ->
-                                drawLine(
-                                    color = Color(0xBBFF9800.toInt()),
-                                    start = Offset(week * weekPx, 0f),
-                                    end = Offset(week * weekPx, size.height),
-                                    strokeWidth = 1.5.dp.toPx(),
-                                    pathEffect = dashEffect,
-                                )
+                            plants.forEachIndexed { i, plant ->
+                                val (lastFrost, firstFrost) = frostWeeks[plant.gardenId] ?: return@forEachIndexed
+                                listOf(lastFrost to Color(0xBB2196F3), firstFrost to Color(0xBBFF9800))
+                                    .forEach { (week, color) ->
+                                        if (week != null) drawLine(
+                                            color = color,
+                                            start = Offset(week * weekPx, i * rowPx),
+                                            end = Offset(week * weekPx, (i + 1) * rowPx),
+                                            strokeWidth = 1.5.dp.toPx(),
+                                            pathEffect = dashEffect,
+                                        )
+                                    }
                             }
 
                             // Draw plant bars

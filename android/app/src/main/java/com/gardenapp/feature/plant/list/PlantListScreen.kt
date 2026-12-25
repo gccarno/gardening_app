@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gardenapp.core.ui.components.SkeletonList
+import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.SyncChange
 import com.gardenapp.feature.plant.list.components.GanttChart
@@ -93,8 +94,7 @@ fun PlantListScreen(
                     when (uiState.tab) {
                         PlantTab.Timeline -> GanttTab(
                             plants = uiState.plants,
-                            lastFrostDate = uiState.lastFrostDate,
-                            firstFrostDate = uiState.firstFrostDate,
+                            gardens = uiState.gardens,
                         )
                         else -> {
                             val filtered = uiState.plants.filter { matchesTab(it, uiState.tab) }
@@ -190,13 +190,13 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun GanttTab(plants: List<Plant>, lastFrostDate: String?, firstFrostDate: String?) {
+private fun GanttTab(plants: List<Plant>, gardens: List<Garden>) {
     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         // Legend
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
             LegendDot(color = MaterialTheme.colorScheme.primary, label = "Today")
-            if (lastFrostDate != null) LegendDot(color = androidx.compose.ui.graphics.Color(0xFF2196F3), label = "Last frost")
-            if (firstFrostDate != null) LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF9800), label = "First frost")
+            if (gardens.any { it.lastFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFF2196F3), label = "Last frost")
+            if (gardens.any { it.firstFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF9800), label = "First frost")
         }
         if (plants.none { it.plantedDate != null }) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -209,8 +209,7 @@ private fun GanttTab(plants: List<Plant>, lastFrostDate: String?, firstFrostDate
         } else {
             GanttChart(
                 plants = plants.filter { it.plantedDate != null },
-                lastFrostDate = lastFrostDate,
-                firstFrostDate = firstFrostDate,
+                gardens = gardens,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
