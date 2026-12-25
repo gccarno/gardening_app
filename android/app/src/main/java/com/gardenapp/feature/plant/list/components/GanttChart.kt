@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +66,7 @@ fun GanttChart(
                 .height(HEADER_HEIGHT_DP.dp)
                 .drawBehind {
                     val weekPx = WEEK_WIDTH_DP.dp.toPx()
-                    drawMonthHeaders(textMeasurer, yearStart, weekPx, size.height)
+                    drawMonthHeaders(textMeasurer, yearStart, weekPx, size.height, colorScheme)
                     drawLine(
                         color = todayColor,
                         start = Offset(todayWeek * weekPx, 0f),
@@ -112,7 +113,7 @@ fun GanttChart(
                             plants.forEachIndexed { i, _ ->
                                 if (i % 2 == 1) {
                                     drawRect(
-                                        color = Color(0x0A000000),
+                                        color = colorScheme.onSurface.copy(alpha = 0.04f),
                                         topLeft = Offset(0f, i * rowPx),
                                         size = Size(size.width, rowPx),
                                     )
@@ -176,14 +177,15 @@ private fun DrawScope.drawMonthHeaders(
     yearStart: LocalDate,
     weekPx: Float,
     headerPx: Float,
+    colors: ColorScheme,
 ) {
-    val labelStyle = TextStyle(fontSize = 9.sp, color = Color(0xFF666666))
+    val labelStyle = TextStyle(fontSize = 9.sp, color = colors.onSurfaceVariant)
     for (month in 1..12) {
         val monthStart = LocalDate.of(yearStart.year, month, 1)
         val weekOffset = ChronoUnit.WEEKS.between(yearStart, monthStart).toFloat()
         val x = weekOffset * weekPx
         drawLine(
-            color = Color(0x33000000),
+            color = colors.outlineVariant,
             start = Offset(x, 0f),
             end = Offset(x, headerPx),
             strokeWidth = 1f,
