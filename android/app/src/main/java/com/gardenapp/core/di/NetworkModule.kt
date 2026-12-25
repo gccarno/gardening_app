@@ -1,5 +1,6 @@
 package com.gardenapp.core.di
 
+import com.gardenapp.BuildConfig
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.AuthInterceptor
 import com.gardenapp.core.network.DynamicBaseUrlInterceptor
@@ -11,6 +12,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -42,11 +44,19 @@ object NetworkModule {
         .writeTimeout(30, TimeUnit.SECONDS)
         .addInterceptor(DynamicBaseUrlInterceptor())
         .addInterceptor(AuthInterceptor())
-        .addInterceptor(HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
-            redactHeader("Authorization")
-        })
+        .apply { if (BuildConfig.DEBUG) addInterceptor(debugLogging()) }
         .build()
+
+    /** Full bodies, except for auth calls, which carry the password and token. */
+    private fun debugLogging(): Interceptor {
+        val basic = HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.BASIC)
+        val full = HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.BODY)
+            .apply { redactHeader("Authorization") }
+        return Interceptor { chain ->
+            val isAuth = "auth" in chain.request().url.pathSegments
+            (if (isAuth) basic else full).intercept(chain)
+        }
+    }
 
     @Provides
     @Singleton

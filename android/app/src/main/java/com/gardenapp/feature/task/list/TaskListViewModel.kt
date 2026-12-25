@@ -42,7 +42,6 @@ class TaskListViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(tasks = tasks)
             }
         }
-        refresh()
     }
 
     fun refresh() {

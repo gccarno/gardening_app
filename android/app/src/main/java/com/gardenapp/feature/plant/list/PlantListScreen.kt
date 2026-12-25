@@ -33,6 +33,10 @@ fun PlantListScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // On every visit, not once per ViewModel: the tab bar keeps the ViewModel alive, so
+    // changes made elsewhere would otherwise not show until the app restarts.
+    LaunchedEffect(Unit) { viewModel.refresh() }
+
     LaunchedEffect(uiState.error) {
         uiState.error?.let { snackbarHostState.showSnackbar(it); viewModel.dismissError() }
     }

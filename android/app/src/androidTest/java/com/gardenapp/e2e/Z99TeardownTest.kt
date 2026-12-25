@@ -1,8 +1,10 @@
 package com.gardenapp.e2e
 
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -61,9 +63,15 @@ class Z99TeardownTest : ComposeE2eTest() {
         assumeTrue(E2e.gardenId != null)
         navTo("Gardens")
         waitForText(E2e.runId)
-        // GardenCard exposes a Delete icon → "Delete Garden" confirm dialog.
-        rule.onAllNodes(hasContentDescription("Delete")).onFirst().performClick()
+        // Every garden card has a Delete icon and the account may hold real gardens,
+        // so tap the one on this run's card and check the dialog names it.
+        rule.onNode(
+            hasContentDescription("Delete")
+                .and(hasAnyAncestor(hasText(E2e.runId, substring = true)))
+        ).performScrollTo().performClick()
         waitForText("Delete Garden")
+        rule.onNode(hasText("Delete \"", substring = true).and(hasText(E2e.runId, substring = true)))
+            .assertExists()
         tap("Delete", substring = false)
         waitForTextGone(E2e.runId)
         E2e.logManifest(mapOf("event" to "android-garden-deleted", "gardenId" to E2e.gardenId))

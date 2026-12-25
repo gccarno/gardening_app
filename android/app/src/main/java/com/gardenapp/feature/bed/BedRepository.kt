@@ -44,7 +44,7 @@ class BedRepository @Inject constructor(
     suspend fun refreshBeds(gardenId: Int): NetworkResult<List<Bed>> = try {
         Log.d(TAG, "refreshBeds gardenId=$gardenId")
         val fresh = api.getBeds(gardenId)
-        bedDao.upsertBeds(fresh.map { it.toEntity() })
+        bedDao.replaceBedsForGarden(gardenId, fresh.map { it.toEntity() })
         Log.d(TAG, "refreshBeds ok count=${fresh.size}")
         NetworkResult.Success(fresh)
     } catch (e: Exception) {

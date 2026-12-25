@@ -4,7 +4,10 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
@@ -100,5 +103,32 @@ class D30PlantsTasksTest : ComposeE2eTest() {
         // Complete + delete via the endpoints the row controls call.
         E2e.post("/api/tasks/$taskId/complete")
         E2e.delete("/api/tasks/$taskId")
+    }
+
+    @Test
+    fun t4_deletedTasks_leaveTheList() {
+        // Long overdue, so both rows sort to the top of the list.
+        fun addTask(label: String): Pair<Int, String> {
+            val title = E2e.testName(label)
+            val task = E2e.post("/api/tasks", mapOf(
+                "title" to title, "garden_id" to E2e.gardenId, "due_date" to "2000-01-01"))
+            return task.getInt("id") to title
+        }
+        val (elsewhereId, elsewhere) = addTask("deleted elsewhere")
+        val (_, inApp) = addTask("deleted in app")
+        navTo("Tasks")
+        waitForText(elsewhere)
+
+        // Deleted by another client: gone the next time the tab is opened.
+        E2e.delete("/api/tasks/$elsewhereId")
+        navTo("Plants")
+        navTo("Tasks")
+        waitForTextGone(elsewhere)
+
+        // Deleted here: gone straight away.
+        rule.onNodeWithText(inApp).performTouchInput { swipeLeft() }
+        waitForText("Delete task?")
+        tap("Delete", substring = false)
+        waitForTextGone(inApp)
     }
 }

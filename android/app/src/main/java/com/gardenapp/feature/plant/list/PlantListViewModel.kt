@@ -55,7 +55,6 @@ class PlantListViewModel @Inject constructor(
                 )
             }
         }
-        refresh()
     }
 
     fun refresh() {
