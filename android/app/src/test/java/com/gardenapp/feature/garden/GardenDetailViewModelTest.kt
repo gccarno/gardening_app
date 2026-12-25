@@ -10,13 +10,17 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -57,9 +61,25 @@ class GardenDetailViewModelTest {
         coEvery { repository.getGarden(3) } returns NetworkResult.Success(pending)
         coEvery { repository.getWeather(3) } returns NetworkResult.Error("no location")
 
-        viewModel()
+        val vm = viewModel()
+        advanceTimeBy(10_000)
+        assertTrue("the lookup is still running", vm.uiState.value.isWeatherLoading)
         advanceUntilIdle()
 
         coVerify(exactly = 9) { repository.getGarden(3) }
+        assertFalse(vm.uiState.value.isWeatherLoading)
+    }
+
+    @Test
+    fun `slow weather does not hold up the garden`() = runTest(dispatcher) {
+        coEvery { repository.getGarden(3) } returns NetworkResult.Success(located)
+        coEvery { repository.getWeather(3) } coAnswers { awaitCancellation() }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(located, vm.uiState.value.garden)
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue("must not say weather is unavailable yet", vm.uiState.value.isWeatherLoading)
     }
 }

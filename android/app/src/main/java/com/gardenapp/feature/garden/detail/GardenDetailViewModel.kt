@@ -8,7 +8,6 @@ import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.feature.garden.GardenRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +19,7 @@ data class GardenDetailUiState(
     val garden: Garden? = null,
     val weather: WeatherData? = null,
     val isLoading: Boolean = false,
+    val isWeatherLoading: Boolean = false,
     val isBulkCaring: Boolean = false,
     val error: String? = null,
     val bulkCareMessage: String? = null,
@@ -46,18 +46,17 @@ class GardenDetailViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
-            val gardenDeferred = async { repository.getGarden(gardenId) }
-            val weatherDeferred = async { repository.getWeather(gardenId) }
-            val gardenResult = gardenDeferred.await()
-            val weatherResult = weatherDeferred.await()
+            _uiState.value = _uiState.value.copy(isLoading = true, isWeatherLoading = true, error = null)
+            // Weather lands on its own so a slow provider can't hold up the garden.
+            val weatherJob = launch { loadWeather(gardenId) }
+            val gardenResult = repository.getGarden(gardenId)
             _uiState.value = _uiState.value.copy(
                 garden = (gardenResult as? NetworkResult.Success)?.data
                     ?: _uiState.value.garden,
-                weather = (weatherResult as? NetworkResult.Success)?.data,
                 error = (gardenResult as? NetworkResult.Error)?.message,
                 isLoading = false,
             )
+            weatherJob.join()
             awaitZipLookup(gardenId)
         }
     }
@@ -67,17 +66,24 @@ class GardenDetailViewModel @Inject constructor(
      * background, and the garden has no latitude until then. Gives up after 24 seconds.
      */
     private suspend fun awaitZipLookup(gardenId: Int) {
+        val garden = _uiState.value.garden ?: return
+        if (garden.zipCode == null || garden.latitude != null) return
+        _uiState.value = _uiState.value.copy(isWeatherLoading = true)
         repeat(8) {
-            val garden = _uiState.value.garden ?: return
-            if (garden.zipCode == null || garden.latitude != null) return
             delay(3_000)
-            val fresh = (repository.getGarden(gardenId) as? NetworkResult.Success)?.data ?: return@repeat
-            if (fresh.latitude != null) {
+            val fresh = (repository.getGarden(gardenId) as? NetworkResult.Success)?.data
+            if (fresh?.latitude != null) {
                 _uiState.value = _uiState.value.copy(garden = fresh)
-                val weather = (repository.getWeather(gardenId) as? NetworkResult.Success)?.data
-                _uiState.value = _uiState.value.copy(weather = weather)
+                loadWeather(gardenId)
+                return
             }
         }
+        _uiState.value = _uiState.value.copy(isWeatherLoading = false)
+    }
+
+    private suspend fun loadWeather(gardenId: Int) {
+        val weather = (repository.getWeather(gardenId) as? NetworkResult.Success)?.data
+        _uiState.value = _uiState.value.copy(weather = weather, isWeatherLoading = false)
     }
 
     fun bulkCare(action: String) {
