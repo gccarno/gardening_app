@@ -161,6 +161,7 @@ def api_plants_sync_preview(user: User = Depends(get_current_user),
     changes = []
     member_ids = member_garden_ids(db, user)
     plants = (db.query(Plant)
+              .options(selectinload(Plant.bed_plants).joinedload(BedPlant.bed))
               .filter(or_(Plant.garden_id.in_(member_ids), Plant.garden_id.is_(None)))
               .all())
     for plant in plants:

@@ -1,7 +1,7 @@
 """Plant CRUD, status transitions, care sync, and bulk operations."""
 from datetime import date, timedelta
 
-from apps.backend.app.db.models import Plant
+from apps.backend.app.db.models import BedPlant, Plant
 
 
 def test_create_plant(client, garden, library_plant):
@@ -83,6 +83,27 @@ def test_sync_preview_detects_discrepancy(client, db, plant_in_bed):
     db.expire_all()
     assert plant_in_bed.last_watered == date.today()
     assert client.get('/api/plants/sync-preview').json()['changes'] == []
+
+
+def test_sync_preview_query_count_does_not_grow(client, db, garden, bed):
+    from sqlalchemy import event
+    queries = []
+    event.listen(db.get_bind(), 'before_cursor_execute',
+                 lambda conn, cur, sql, *a: queries.append(sql))
+
+    def count(n_plants):
+        for i in range(n_plants):
+            p = Plant(name=f'P{i}', garden_id=garden.id, last_watered=date.today())
+            db.add(p)
+            db.flush()
+            db.add(BedPlant(bed_id=bed.id, plant_id=p.id))
+        db.commit()
+        db.expire_all()
+        queries.clear()
+        assert client.get('/api/plants/sync-preview').status_code == 200
+        return len(queries)
+
+    assert count(1) == count(8)
 
 
 def test_bulk_delete(client, db, garden):

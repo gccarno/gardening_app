@@ -1,6 +1,9 @@
 package com.gardenapp.e2e
 
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
@@ -26,6 +29,13 @@ class F50DashboardSettingsTest : ComposeE2eTest() {
         // Rain log's date field is a stable dashboard anchor.
         runCatching { waitForText("Date (YYYY-MM-DD)", timeout = 15_000) }
         E2e.logManifest(mapOf("event" to "dashboard-rendered"))
+
+        // "See all" switches to the Tasks tab.
+        waitForText("See all")
+        rule.onNode(hasText("See all")).performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = loadTimeout) {
+            rule.onAllNodes(hasContentDescription("Add task")).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

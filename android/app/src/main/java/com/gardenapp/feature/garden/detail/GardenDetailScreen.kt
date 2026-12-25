@@ -148,7 +148,7 @@ fun GardenDetailScreen(
                             )
                             WeatherWidget(weather = weather)
                         } ?: run {
-                            if (!uiState.isLoading) {
+                            if (!uiState.isWeatherLoading) {
                                 OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                                     Box(
                                         modifier = Modifier.fillMaxWidth().padding(24.dp),

@@ -3,17 +3,20 @@ package com.gardenapp.feature.plant.list.components
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -46,94 +49,112 @@ fun GanttChart(
     val textMeasurer = rememberTextMeasurer()
     val colorScheme = MaterialTheme.colorScheme
 
-    val totalHeightDp = HEADER_HEIGHT_DP + plants.size * ROW_HEIGHT_DP
+    val todayWeek = ChronoUnit.WEEKS.between(yearStart, today).toFloat()
+    // Open with today in view, two weeks in from the left edge.
+    val initialScroll = with(LocalDensity.current) { ((todayWeek - 2) * WEEK_WIDTH_DP).dp.roundToPx() }
+    val monthScroll = rememberScrollState(initialScroll.coerceAtLeast(0))
+    val todayColor = Color(0x88FF5722.toInt())
 
-    Row(modifier = modifier) {
-        // Fixed label column
-        Column(modifier = Modifier.width(LABEL_WIDTH_DP.dp)) {
-            Spacer(Modifier.height(HEADER_HEIGHT_DP.dp))
-            plants.forEach { plant ->
-                Box(modifier = Modifier.height(ROW_HEIGHT_DP.dp).fillMaxWidth()) {
-                    Text(
-                        text = plant.name.take(16),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                    )
-                }
-            }
-        }
-
-        // Scrollable chart area
+    Column(modifier = modifier) {
+        // Months stay put while the rows scroll under them; both share monthScroll.
         Box(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
+                .padding(start = LABEL_WIDTH_DP.dp)
+                .horizontalScroll(monthScroll)
                 .width((WEEKS_TOTAL * WEEK_WIDTH_DP).dp)
-                .height(totalHeightDp.dp)
-                .drawWithCache {
+                .height(HEADER_HEIGHT_DP.dp)
+                .drawBehind {
                     val weekPx = WEEK_WIDTH_DP.dp.toPx()
-                    val rowPx = ROW_HEIGHT_DP.dp.toPx()
-                    val headerPx = HEADER_HEIGHT_DP.dp.toPx()
-
-                    // Pre-compute frost week offsets
-                    val lastFrostWeek = lastFrostDate?.let { parseFrostWeek(it, yearStart) }
-                    val firstFrostWeek = firstFrostDate?.let { parseFrostWeek(it, yearStart) }
-                    val todayWeek = ChronoUnit.WEEKS.between(yearStart, today).toFloat()
-
-                    onDrawBehind {
-                        // Draw month header lines and labels
-                        drawMonthHeaders(textMeasurer, yearStart, weekPx, headerPx)
-
-                        // Draw alternating row backgrounds
-                        plants.forEachIndexed { i, _ ->
-                            if (i % 2 == 1) {
-                                drawRect(
-                                    color = Color(0x0A000000),
-                                    topLeft = Offset(0f, headerPx + i * rowPx),
-                                    size = Size(size.width, rowPx),
-                                )
-                            }
-                        }
-
-                        // Draw today line
-                        val todayX = todayWeek * weekPx
-                        drawLine(
-                            color = Color(0x88FF5722.toInt()),
-                            start = Offset(todayX, 0f),
-                            end = Offset(todayX, size.height),
-                            strokeWidth = 2.dp.toPx(),
-                        )
-
-                        // Draw frost lines
-                        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f), 0f)
-                        lastFrostWeek?.let { week ->
-                            drawLine(
-                                color = Color(0xBB2196F3.toInt()),
-                                start = Offset(week * weekPx, 0f),
-                                end = Offset(week * weekPx, size.height),
-                                strokeWidth = 1.5.dp.toPx(),
-                                pathEffect = dashEffect,
-                            )
-                        }
-                        firstFrostWeek?.let { week ->
-                            drawLine(
-                                color = Color(0xBBFF9800.toInt()),
-                                start = Offset(week * weekPx, 0f),
-                                end = Offset(week * weekPx, size.height),
-                                strokeWidth = 1.5.dp.toPx(),
-                                pathEffect = dashEffect,
-                            )
-                        }
-
-                        // Draw plant bars
-                        plants.forEachIndexed { i, plant ->
-                            val barTop = headerPx + i * rowPx + rowPx * 0.2f
-                            val barHeight = rowPx * 0.6f
-                            drawPlantBar(plant, yearStart, weekPx, barTop, barHeight)
-                        }
-                    }
+                    drawMonthHeaders(textMeasurer, yearStart, weekPx, size.height)
+                    drawLine(
+                        color = todayColor,
+                        start = Offset(todayWeek * weekPx, 0f),
+                        end = Offset(todayWeek * weekPx, size.height),
+                        strokeWidth = 2.dp.toPx(),
+                    )
                 },
         )
+        Row(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            // Fixed label column
+            Column(modifier = Modifier.width(LABEL_WIDTH_DP.dp)) {
+                plants.forEach { plant ->
+                    Box(modifier = Modifier.height(ROW_HEIGHT_DP.dp).fillMaxWidth()) {
+                        Text(
+                            text = plant.name.take(16),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            // Scrollable chart area
+            Box(
+                modifier = Modifier
+                    .horizontalScroll(monthScroll)
+                    .width((WEEKS_TOTAL * WEEK_WIDTH_DP).dp)
+                    .height((plants.size * ROW_HEIGHT_DP).dp)
+                    .drawWithCache {
+                        val weekPx = WEEK_WIDTH_DP.dp.toPx()
+                        val rowPx = ROW_HEIGHT_DP.dp.toPx()
+
+                        // Pre-compute frost week offsets
+                        val lastFrostWeek = lastFrostDate?.let { parseFrostWeek(it, yearStart) }
+                        val firstFrostWeek = firstFrostDate?.let { parseFrostWeek(it, yearStart) }
+
+                        onDrawBehind {
+                            // Draw alternating row backgrounds
+                            plants.forEachIndexed { i, _ ->
+                                if (i % 2 == 1) {
+                                    drawRect(
+                                        color = Color(0x0A000000),
+                                        topLeft = Offset(0f, i * rowPx),
+                                        size = Size(size.width, rowPx),
+                                    )
+                                }
+                            }
+
+                            // Draw today line
+                            val todayX = todayWeek * weekPx
+                            drawLine(
+                                color = todayColor,
+                                start = Offset(todayX, 0f),
+                                end = Offset(todayX, size.height),
+                                strokeWidth = 2.dp.toPx(),
+                            )
+
+                            // Draw frost lines
+                            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f), 0f)
+                            lastFrostWeek?.let { week ->
+                                drawLine(
+                                    color = Color(0xBB2196F3.toInt()),
+                                    start = Offset(week * weekPx, 0f),
+                                    end = Offset(week * weekPx, size.height),
+                                    strokeWidth = 1.5.dp.toPx(),
+                                    pathEffect = dashEffect,
+                                )
+                            }
+                            firstFrostWeek?.let { week ->
+                                drawLine(
+                                    color = Color(0xBBFF9800.toInt()),
+                                    start = Offset(week * weekPx, 0f),
+                                    end = Offset(week * weekPx, size.height),
+                                    strokeWidth = 1.5.dp.toPx(),
+                                    pathEffect = dashEffect,
+                                )
+                            }
+
+                            // Draw plant bars
+                            plants.forEachIndexed { i, plant ->
+                                val barTop = i * rowPx + rowPx * 0.2f
+                                val barHeight = rowPx * 0.6f
+                                drawPlantBar(plant, yearStart, weekPx, barTop, barHeight)
+                            }
+                        }
+                    },
+            )
+        }
     }
 }
 

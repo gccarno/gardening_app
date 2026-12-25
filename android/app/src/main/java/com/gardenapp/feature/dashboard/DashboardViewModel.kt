@@ -10,7 +10,6 @@ import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -158,11 +157,13 @@ class DashboardViewModel @Inject constructor(
     }
 
     /** Dashboard + weather for one garden, in parallel. */
-    private suspend fun loadGarden(gardenId: Int, force: Boolean) = coroutineScope {
-        val dashJob = async { repository.refreshDashboard(gardenId, force) }
-        val weatherJob = async { repository.getWeather(gardenId) }
-        val dashResult = dashJob.await()
-        val weatherResult = weatherJob.await()
+    private suspend fun loadGarden(gardenId: Int, force: Boolean) {
+        // Weather lands on its own so a slow provider can't hold up the dashboard.
+        viewModelScope.launch {
+            val weather = (repository.getWeather(gardenId) as? NetworkResult.Success)?.data ?: return@launch
+            _uiState.update { if (it.selectedGardenId == gardenId) it.copy(weather = weather) else it }
+        }
+        val dashResult = repository.refreshDashboard(gardenId, force)
         val dashboard = (dashResult as? NetworkResult.Success)?.data
 
         _uiState.update { state ->
@@ -171,7 +172,6 @@ class DashboardViewModel @Inject constructor(
                 // network must never blank a populated dashboard.
                 dashboard = dashboard?.value ?: state.dashboard,
                 dashboardFetchedAt = dashboard?.fetchedAt ?: state.dashboardFetchedAt,
-                weather = (weatherResult as? NetworkResult.Success)?.data ?: state.weather,
                 isRefreshing = false,
                 refreshFailed = dashResult is NetworkResult.Error,
                 // Only worth a full error screen when there is nothing to show;
