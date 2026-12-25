@@ -152,3 +152,49 @@ def test_annotations_roundtrip(client, garden):
     shapes = [{'type': 'rect', 'x': 1, 'y': 2}]
     client.post(f'/api/gardens/{garden.id}/annotations', json={'shapes': shapes})
     assert client.get(f'/api/gardens/{garden.id}/annotations').json()['shapes'] == shapes
+
+
+def _fake_zip(garden, zip_code):
+    garden.city, garden.usda_zone = 'New York', '7b'
+    garden.latitude, garden.longitude = 40.7, -74.0
+
+
+def test_create_answers_before_the_zip_lookup(client, db, monkeypatch):
+    monkeypatch.setattr(gardens_router, '_apply_zip', _fake_zip)
+    created = client.post('/api/gardens', json={'name': 'G', 'zip_code': '10001'}).json()
+    assert created['zip_code'] == '10001'
+    assert created['latitude'] is None
+
+    db.expire_all()
+    saved = client.get(f"/api/gardens/{created['id']}").json()
+    assert (saved['city'], saved['usda_zone'], saved['latitude']) == ('New York', '7b', 40.7)
+
+
+def test_new_zip_drops_the_old_location(client, db, garden):
+    """If the lookup finds nothing, the old city must not sit beside the new ZIP."""
+    garden.zip_code, garden.city, garden.usda_zone, garden.latitude = '90210', 'Beverly Hills', '10b', 34.1
+    db.commit()
+    client.put(f'/api/gardens/{garden.id}', json={'zip_code': '10001'})
+    db.expire_all()
+    saved = client.get(f'/api/gardens/{garden.id}').json()
+    assert saved['zip_code'] == '10001'
+    assert saved['city'] is None and saved['usda_zone'] is None and saved['latitude'] is None
+
+
+def test_unchanged_zip_is_not_looked_up_again(client, db, garden, monkeypatch):
+    calls = []
+    monkeypatch.setattr(gardens_router, '_apply_zip', lambda g, z: calls.append(z))
+    garden.zip_code, garden.latitude = '10001', 40.7
+    db.commit()
+    client.put(f'/api/gardens/{garden.id}', json={'name': 'X', 'zip_code': '10001'})
+    assert calls == []
+
+
+def test_late_lookup_does_not_overwrite_a_newer_zip(db, engine, garden, monkeypatch):
+    garden.zip_code = '94110'
+    db.commit()
+    monkeypatch.setattr(gardens_router, '_apply_zip', _fake_zip)
+    gardens_router._finish_zip_lookup(engine, garden.id, '10001')
+    db.expire_all()
+    assert garden.zip_code == '94110'
+    assert garden.city == 'Chicago'

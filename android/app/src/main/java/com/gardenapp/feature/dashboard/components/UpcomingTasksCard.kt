@@ -1,5 +1,6 @@
 package com.gardenapp.feature.dashboard.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -17,6 +18,7 @@ import com.gardenapp.core.util.DateUtil
 fun UpcomingTasksCard(
     tasks: List<DashboardTask>,
     onSeeAll: () -> Unit,
+    onTaskClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(modifier = modifier.fillMaxWidth()) {
@@ -38,7 +40,7 @@ fun UpcomingTasksCard(
                 )
             } else {
                 tasks.forEach { task ->
-                    TaskRow(task = task)
+                    TaskRow(task = task, onClick = { onTaskClick(task.id) })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -47,9 +49,9 @@ fun UpcomingTasksCard(
 }
 
 @Composable
-private fun TaskRow(task: DashboardTask) {
+private fun TaskRow(task: DashboardTask, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

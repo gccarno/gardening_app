@@ -117,6 +117,7 @@ dependencies {
     // Paging 3
     implementation("androidx.paging:paging-runtime:3.3.2")
     implementation("androidx.paging:paging-compose:3.3.2")
+    testImplementation("androidx.paging:paging-testing:3.3.2")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

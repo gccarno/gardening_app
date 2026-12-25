@@ -4,6 +4,7 @@ import com.gardenapp.core.database.entities.Cached
 import com.gardenapp.core.model.DashboardData
 import com.gardenapp.core.model.DashboardMetrics
 import com.gardenapp.core.model.Garden
+import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import io.mockk.coEvery
@@ -13,10 +14,12 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -195,5 +198,33 @@ class DashboardViewModelTest {
         assertEquals(8, vm.uiState.value.selectedGardenId)
         coVerify { repository.setDefaultGardenIdLocally(8) }
         coVerify { repository.refreshDashboard(8, any()) }
+    }
+
+    @Test
+    fun `slow weather does not hold up the dashboard`() = runTest(dispatcher) {
+        coEvery { repository.getWeather(any()) } coAnswers { awaitCancellation() }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(9, vm.uiState.value.dashboard?.metrics?.bedCount)
+        assertFalse(vm.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun `weather arriving after a garden switch is not shown on the new garden`() = runTest(dispatcher) {
+        coEvery { repository.getWeather(3) } coAnswers {
+            delay(5_000)
+            NetworkResult.Success(WeatherData())
+        }
+        coEvery { repository.getWeather(8) } returns NetworkResult.Error("none")
+
+        val vm = viewModel()
+        runCurrent()
+        vm.selectGarden(8)
+        advanceUntilIdle()
+
+        assertEquals(8, vm.uiState.value.selectedGardenId)
+        assertNull(vm.uiState.value.weather)
     }
 }

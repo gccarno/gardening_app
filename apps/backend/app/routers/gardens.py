@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from typing import Optional
 
 import requests as http
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -130,6 +130,31 @@ def _apply_zip(garden: Garden, zip_code: str) -> None:
     _apply_frost(garden, zip_code)
 
 
+def _start_zip_lookup(garden: Garden, zip_code: str) -> None:
+    """Save the new ZIP and drop the old one's location, which no longer applies.
+
+    A ZIP without a latitude is what tells clients the lookup is still running.
+    """
+    garden.zip_code = zip_code
+    garden.city = garden.state = None
+    garden.latitude = garden.longitude = None
+    garden.usda_zone = garden.zone_temp_range = None
+
+
+def _finish_zip_lookup(bind, garden_id: int, zip_code: str) -> None:
+    """Runs after the response is sent: the lookups can take 20 seconds."""
+    with Session(bind, autoflush=False, expire_on_commit=False) as db:
+        garden = db.get(Garden, garden_id)
+        if garden is None:
+            return
+        db.commit()  # hand the connection back while the lookups run
+        _apply_zip(garden, zip_code)
+        # Skip the save if the garden was deleted or moved again meanwhile.
+        current = db.query(Garden.zip_code).filter(Garden.id == garden_id).scalar()
+        if current == zip_code:
+            db.commit()
+
+
 def _serialize_garden(g: Garden) -> dict:
     return {
         'id':                          g.id,
@@ -171,7 +196,7 @@ def api_gardens_list(user: User = Depends(get_current_user), db: Session = Depen
 
 
 @router.post('/gardens')
-def api_gardens_create(body: dict,
+def api_gardens_create(body: dict, background: BackgroundTasks,
                        user: User = Depends(get_current_user),
                        db: Session = Depends(get_db)):
     garden = Garden(
@@ -184,9 +209,12 @@ def api_gardens_create(body: dict,
     db.add(GardenMember(garden_id=garden.id, user_id=user.id, role='owner'))
     zip_code = (body.get('zip_code') or '').strip()
     if zip_code:
-        _apply_zip(garden, zip_code)
+        _start_zip_lookup(garden, zip_code)
+        background.add_task(_finish_zip_lookup, db.get_bind(), garden.id, zip_code)
     db.commit()
-    return _serialize_garden(garden)
+    result = _serialize_garden(garden)
+    db.commit()  # this session stays open until the background lookup ends, so free its connection
+    return result
 
 
 @router.get('/gardens/{garden_id}')
@@ -198,7 +226,7 @@ def api_garden_detail(garden_id: int,
 
 
 @router.put('/gardens/{garden_id}')
-def api_garden_update(garden_id: int, body: dict,
+def api_garden_update(garden_id: int, body: dict, background: BackgroundTasks,
                       user: User = Depends(get_current_user),
                       db: Session = Depends(get_db)):
     garden = require_garden(db, user, garden_id, 'editor')
@@ -216,10 +244,14 @@ def api_garden_update(garden_id: int, body: dict,
         f = body.get('first_frost_date')
         garden.first_frost_date = date.fromisoformat(f) if f else None
     zip_code = (body.get('zip_code') or '').strip()
-    if zip_code and zip_code != garden.zip_code:
-        _apply_zip(garden, zip_code)
+    # No latitude means an earlier lookup failed, so saving again retries it.
+    if zip_code and (zip_code != garden.zip_code or garden.latitude is None):
+        _start_zip_lookup(garden, zip_code)
+        background.add_task(_finish_zip_lookup, db.get_bind(), garden.id, zip_code)
     db.commit()
-    return _serialize_garden(garden)
+    result = _serialize_garden(garden)
+    db.commit()  # this session stays open until the background lookup ends, so free its connection
+    return result
 
 
 @router.delete('/gardens/{garden_id}')

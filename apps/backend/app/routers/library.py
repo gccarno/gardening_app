@@ -227,7 +227,7 @@ def api_library_list(
         query = query.filter(PlantLibrary.type == type)
     total = query.count()
     entries = (query
-               .order_by(PlantLibrary.type, PlantLibrary.name)
+               .order_by(PlantLibrary.type, PlantLibrary.name, PlantLibrary.id)
                .offset((page - 1) * per_page)
                .limit(per_page)
                .all())

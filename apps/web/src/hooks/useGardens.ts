@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   fetchGardens,
   fetchGarden,
@@ -40,11 +40,22 @@ export function useWateringStatus(gardenId?: number) {
   });
 }
 
+// The server looks a new ZIP code up after it answers, so fetch again for the result.
+function refetchAfterZipLookup(qc: QueryClient, garden: Garden) {
+  if (!garden.zip_code || garden.latitude) return;
+  for (const ms of [2_000, 5_000, 12_000, 22_000]) {
+    setTimeout(() => qc.invalidateQueries({ queryKey: ['gardens'] }), ms);
+  }
+}
+
 export function useCreateGarden() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: createGarden,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['gardens'] }),
+    onSuccess: (garden) => {
+      qc.invalidateQueries({ queryKey: ['gardens'] });
+      refetchAfterZipLookup(qc, garden);
+    },
   });
 }
 
@@ -52,9 +63,10 @@ export function useUpdateGarden() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...body }: { id: number } & Partial<Garden>) => updateGarden(id, body),
-    onSuccess: (_data, { id }) => {
+    onSuccess: (garden, { id }) => {
       qc.invalidateQueries({ queryKey: ['gardens'] });
       qc.invalidateQueries({ queryKey: ['gardens', id] });
+      refetchAfterZipLookup(qc, garden);
     },
   });
 }

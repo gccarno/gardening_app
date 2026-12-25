@@ -26,7 +26,7 @@ class GardenListViewModel @Inject constructor(
     private val repository: GardenRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(GardenListUiState())
+    private val _uiState = MutableStateFlow(GardenListUiState(isRefreshing = true))
     val uiState: StateFlow<GardenListUiState> = _uiState.asStateFlow()
 
     init {
@@ -34,8 +34,6 @@ class GardenListViewModel @Inject constructor(
         repository.gardens
             .onEach { gardens -> _uiState.value = _uiState.value.copy(gardens = gardens) }
             .launchIn(viewModelScope)
-        // Then refresh from network
-        refresh()
     }
 
     fun refresh() {

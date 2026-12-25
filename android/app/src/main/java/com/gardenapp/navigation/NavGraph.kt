@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -80,15 +81,7 @@ fun GardenNavGraph() {
                             selected = navBackStackEntry?.destination?.hierarchy?.any {
                                 it.route == item.screen.route
                             } == true,
-                            onClick = {
-                                navController.navigate(item.screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navController.navigateToTab(item.screen) },
                         )
                     }
                 }
@@ -105,6 +98,8 @@ fun GardenNavGraph() {
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToGarden = { id -> navController.navigate(Screen.GardenDetail.route(id)) },
                     onNavigateToIdentify = { navController.navigate(Screen.Identify.route) },
+                    onNavigateToTasks = { navController.navigateToTab(Screen.Tasks) },
+                    onNavigateToTask = { id -> navController.navigate(Screen.TaskForm.route(id)) },
                 )
             }
             composable(Screen.Identify.route) {
@@ -278,5 +273,13 @@ private fun SessionStub(title: String, emoji: String, session: String) {
             Text(title, style = MaterialTheme.typography.headlineMedium)
             Text("Coming in $session", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+private fun NavController.navigateToTab(screen: Screen) {
+    navigate(screen.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }

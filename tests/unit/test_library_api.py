@@ -87,3 +87,16 @@ def test_patch_serializes_json_fields(client, db, library_plant):
     assert library_plant.difficulty == 'easy'
     import json
     assert json.loads(library_plant.good_neighbors) == ['Basil', 'Chives']
+
+
+def test_paging_orders_same_named_entries_by_id(client, db):
+    """Ties on type and name need a unique last key, or Postgres can repeat rows across pages."""
+    from sqlalchemy import event
+    db.add_all([PlantLibrary(name='Mint', type='herb') for _ in range(4)])
+    db.flush()
+    statements = []
+    event.listen(db.get_bind(), 'before_cursor_execute',
+                 lambda conn, cur, sql, *a: statements.append(sql))
+    client.get('/api/library?per_page=2&page=1')
+    order_by = next(s for s in statements if 'ORDER BY' in s).split('ORDER BY')[1]
+    assert 'plant_library.id' in order_by

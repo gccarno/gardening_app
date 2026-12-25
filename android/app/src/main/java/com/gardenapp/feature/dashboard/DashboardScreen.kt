@@ -32,6 +32,8 @@ fun DashboardScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToGarden: (Int) -> Unit,
     onNavigateToIdentify: () -> Unit = {},
+    onNavigateToTasks: () -> Unit,
+    onNavigateToTask: (Int) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -167,7 +169,8 @@ fun DashboardScreen(
                         uiState.dashboard?.let { dash ->
                             UpcomingTasksCard(
                                 tasks = dash.upcomingTasks,
-                                onSeeAll = { /* navigate to tasks */ },
+                                onSeeAll = onNavigateToTasks,
+                                onTaskClick = onNavigateToTask,
                             )
                         }
 

@@ -9,6 +9,7 @@ import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.feature.garden.GardenRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +58,25 @@ class GardenDetailViewModel @Inject constructor(
                 error = (gardenResult as? NetworkResult.Error)?.message,
                 isLoading = false,
             )
+            awaitZipLookup(gardenId)
+        }
+    }
+
+    /**
+     * After a ZIP code is saved the server finds its city, zone and frost dates in the
+     * background, and the garden has no latitude until then. Gives up after 24 seconds.
+     */
+    private suspend fun awaitZipLookup(gardenId: Int) {
+        repeat(8) {
+            val garden = _uiState.value.garden ?: return
+            if (garden.zipCode == null || garden.latitude != null) return
+            delay(3_000)
+            val fresh = (repository.getGarden(gardenId) as? NetworkResult.Success)?.data ?: return@repeat
+            if (fresh.latitude != null) {
+                _uiState.value = _uiState.value.copy(garden = fresh)
+                val weather = (repository.getWeather(gardenId) as? NetworkResult.Success)?.data
+                _uiState.value = _uiState.value.copy(weather = weather)
+            }
         }
     }
 

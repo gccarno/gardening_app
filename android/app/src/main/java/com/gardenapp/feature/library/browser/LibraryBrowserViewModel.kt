@@ -43,7 +43,8 @@ class LibraryBrowserViewModel @Inject constructor(
     val pagedLibrary = combine(_query, _typeFilter) { q, type -> q to type }
         .debounce(300L)
         .flatMapLatest { (q, type) ->
-            Pager(PagingConfig(pageSize = 20, prefetchDistance = 5)) {
+            // The server pages by number, so the first load (3x by default) must be one page too.
+            Pager(PagingConfig(pageSize = 20, prefetchDistance = 5, initialLoadSize = 20)) {
                 LibraryBrowserPagingSource(api, q.ifBlank { null }, type)
             }.flow
         }
