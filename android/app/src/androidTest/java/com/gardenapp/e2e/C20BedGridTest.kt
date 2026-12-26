@@ -105,8 +105,12 @@ class C20BedGridTest : ComposeE2eTest() {
     }
 
     @Test
-    fun t2b_waterThisBed_marksEveryPlant() {
+    fun t2b_waterThisBed_canBeUndone_andMarksEveryPlant() {
         openBed()
+        tapTag("water-bed")
+        waitForText("Last watered: Today")
+        tap("Undo", substring = false)
+        waitForText("Not watered yet")
         tapTag("water-bed")
         waitForText("Last watered: Today")
 

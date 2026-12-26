@@ -73,14 +73,17 @@ def get_season(today: date) -> tuple[str, str]:
 
 
 def record_watering_event(db: Session, garden_id: int | None, bed_id: int | None,
-                          amount: str | None, source: str) -> None:
+                          amount: str | None, source: str):
     """Append a WateringEvent row for the ML flywheel. No-op without a garden_id
-    (e.g. a canvas-only plant not tied to a garden). Caller commits."""
+    (e.g. a canvas-only plant not tied to a garden). Returns the row, if any.
+    Caller commits."""
     from ..db.models import WateringEvent
     if not garden_id:
-        return
-    db.add(WateringEvent(garden_id=garden_id, bed_id=bed_id, event_date=date.today(),
-                         amount=amount, source=source))
+        return None
+    event = WateringEvent(garden_id=garden_id, bed_id=bed_id, event_date=date.today(),
+                          amount=amount, source=source)
+    db.add(event)
+    return event
 
 
 def apply_rain_as_watering(db: Session, garden, lookback_days: int = 7) -> int:

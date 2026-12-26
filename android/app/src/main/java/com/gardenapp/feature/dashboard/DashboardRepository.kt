@@ -6,6 +6,7 @@ import com.gardenapp.core.database.entities.CacheMetaEntity
 import com.gardenapp.core.database.entities.DashboardCacheEntity
 import com.gardenapp.core.model.DashboardData
 import com.gardenapp.core.model.Garden
+import com.gardenapp.core.model.WateringStatus
 import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
@@ -72,6 +73,14 @@ class DashboardRepository @Inject constructor(
         }
     } catch (e: Exception) {
         e.toNetworkError("DashboardRepository")
+    }
+
+    /** Null when it can't be loaded: "no beds need water" must never be a guess. */
+    suspend fun getWatering(gardenId: Int): WateringStatus? = try {
+        api.getBedWatering(gardenId)
+    } catch (e: Exception) {
+        e.toNetworkError("DashboardRepository")
+        null
     }
 
     // ── Default garden ───────────────────────────────────────────────────────

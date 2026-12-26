@@ -181,12 +181,26 @@ class WaterBedBody(BaseModel):
     date: str   # YYYY-MM-DD, the client's local date
 
 
+class WateredPlant(BaseModel):
+    id: int   # bed_plant id
+    last_watered: Optional[date] = None
+    plant_last_watered: Optional[date] = None
+
+
+class UndoWaterBody(BaseModel):
+    """What POST /beds/{id}/water returned as `undo`."""
+    date: date
+    event_id: Optional[int] = None
+    plants: list[WateredPlant]
+
+
 @router.post('/beds/{bed_id}/water')
 def api_water_bed(bed_id: int, body: WaterBedBody,
                   user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
     """Mark every plant in the bed as watered. Logs one watering for the bed, not one
-    per plant, and none when the whole bed was already marked for that day."""
+    per plant, and none when the whole bed was already marked for that day. `undo` is the
+    body to send to /water/undo; it is null when nothing changed."""
     bed = require_resource(db, user, GardenBed, bed_id, 'editor')
     try:
         day = date.fromisoformat(body.date)
@@ -197,14 +211,41 @@ def api_water_bed(bed_id: int, body: WaterBedBody,
         raise HTTPException(status_code=400, detail='date cannot be in the future')
     if not bed.bed_plants:
         raise HTTPException(status_code=400, detail='This bed has no plants to water')
-    if any(bp.last_watered != day for bp in bed.bed_plants):
-        record_watering_event(db, bed.garden_id, bed_id, None, 'user')
+    if all(bp.last_watered == day for bp in bed.bed_plants):
+        return {'ok': True, 'last_watered': day.isoformat(), 'undo': None}
+    before = [{'id': bp.id, 'last_watered': bp.last_watered,
+               'plant_last_watered': bp.plant.last_watered if bp.plant else None}
+              for bp in bed.bed_plants]
+    event = record_watering_event(db, bed.garden_id, bed_id, None, 'user')
     for bp in bed.bed_plants:
         bp.last_watered = day
         if bp.plant:
             bp.plant.last_watered = day
     db.commit()
-    return {'ok': True, 'last_watered': day.isoformat()}
+    return {'ok': True, 'last_watered': day.isoformat(),
+            'undo': {'date': day, 'event_id': event.id if event else None, 'plants': before}}
+
+
+@router.post('/beds/{bed_id}/water/undo')
+def api_undo_water_bed(bed_id: int, body: UndoWaterBody,
+                       user: User = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    """Put back the dates from before a watering and drop its log entry. A plant whose
+    date has been changed since keeps the newer one."""
+    bed = require_resource(db, user, GardenBed, bed_id, 'editor')
+    before = {p.id: p for p in body.plants}
+    for bp in bed.bed_plants:
+        old = before.get(bp.id)
+        if old is None:
+            continue
+        if bp.last_watered == body.date:
+            bp.last_watered = old.last_watered
+        if bp.plant and bp.plant.last_watered == body.date:
+            bp.plant.last_watered = old.plant_last_watered
+    if body.event_id is not None:
+        db.query(WateringEvent).filter_by(id=body.event_id, bed_id=bed_id, source='user').delete()
+    db.commit()
+    return {'ok': True}
 
 
 # ── Bed grid ──────────────────────────────────────────────────────────────────

@@ -8,6 +8,8 @@ import com.gardenapp.core.model.BedPlantDetail
 import com.gardenapp.core.model.GridPlant
 import com.gardenapp.core.model.MoistureCheckin
 import com.gardenapp.core.model.RotationWarnings
+import com.gardenapp.core.model.WateredPlant
+import com.gardenapp.core.model.WateringUndo
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.util.DateUtil
 import com.gardenapp.feature.bed.BedRepository
@@ -287,7 +289,7 @@ class BedDetailViewModelTest {
     @Test
     fun `watering the bed marks it watered today and keeps that in the cache`() = runTest(dispatcher) {
         val today = DateUtil.formatDate(LocalDate.now())
-        coEvery { repository.waterBed(7, today) } returns NetworkResult.Success(Unit)
+        coEvery { repository.waterBed(7, today) } returns NetworkResult.Success(null)
         val vm = viewModel()
         advanceUntilIdle()
 
@@ -311,5 +313,24 @@ class BedDetailViewModelTest {
 
         assertEquals("Couldn't save that watering: offline", vm.uiState.value.error)
         assertNull(vm.uiState.value.bed?.lastWatered)
+    }
+
+    @Test
+    fun `undoing a watering sends back what the server gave and reloads the bed`() = runTest(dispatcher) {
+        val undo = WateringUndo("2026-12-26", 4, listOf(WateredPlant(42)))
+        coEvery { repository.waterBed(any(), any()) } returns NetworkResult.Success(undo)
+        coEvery { repository.undoWatering(7, undo) } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.waterBed()
+        advanceUntilIdle()
+        assertEquals(undo, vm.uiState.value.wateringUndo)
+
+        vm.undoWatering()
+        advanceUntilIdle()
+
+        coVerify { repository.undoWatering(7, undo) }
+        assertNull(vm.uiState.value.bed?.lastWatered)
+        assertNull(vm.uiState.value.wateringUndo)
     }
 }

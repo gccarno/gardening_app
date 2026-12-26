@@ -30,6 +30,9 @@ interface CacheDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBedGrid(cache: BedGridCacheEntity)
 
+    @Query("DELETE FROM bed_grid_cache WHERE bed_id = :bedId")
+    suspend fun deleteBedGrid(bedId: Int)
+
     @Query("DELETE FROM bed_grid_cache")
     suspend fun clearBedGrid()
 

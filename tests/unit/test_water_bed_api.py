@@ -48,3 +48,50 @@ def test_a_viewer_cannot_water(client, db, user):
     db.add_all([b, GardenMember(garden_id=g.id, user_id=user.id, role='viewer')])
     db.commit()
     assert _water(client, b).status_code == 403
+
+
+def test_undo_restores_each_plants_own_dates_and_the_history(client, db, garden, bed, plant_in_bed):
+    earlier = TODAY - timedelta(days=9)
+    other = Plant(name='Basil', garden_id=garden.id, last_watered=earlier)
+    db.add(other)
+    db.flush()
+    db.add(BedPlant(bed_id=bed.id, plant_id=other.id, last_watered=earlier))
+    db.add(WateringEvent(garden_id=garden.id, bed_id=bed.id, event_date=earlier, source='user'))
+    db.commit()
+    db.refresh(bed)
+
+    undo = _water(client, bed).json()['undo']
+    assert _water(client, bed).json()['undo'] is None   # nothing left to reverse
+    assert client.post(f'/api/beds/{bed.id}/water/undo', json=undo).status_code == 200
+
+    assert {bp.plant.name: bp.last_watered for bp in bed.bed_plants} == {'Tomato': None, 'Basil': earlier}
+    assert (plant_in_bed.last_watered, other.last_watered) == (None, earlier)
+    assert [e.event_date for e in db.query(WateringEvent)] == [earlier]
+
+
+def test_undo_keeps_a_date_changed_since(client, db, bed, plant_in_bed):
+    undo = _water(client, bed).json()['undo']
+    bp = bed.bed_plants[0]
+    bp.last_watered = TODAY - timedelta(days=1)
+    db.commit()
+    client.post(f'/api/beds/{bed.id}/water/undo', json=undo)
+    assert bp.last_watered == TODAY - timedelta(days=1)
+
+
+def test_undo_cannot_touch_another_bed(client, db, garden, bed, plant_in_bed):
+    other = GardenBed(name='Other', garden_id=garden.id)
+    db.add(other)
+    db.commit()
+    undo = _water(client, bed).json()['undo']
+    assert client.post(f'/api/beds/{other.id}/water/undo', json=undo).status_code == 200
+    assert bed.bed_plants[0].last_watered == TODAY
+    assert db.query(WateringEvent).count() == 1
+
+
+def test_a_watered_bed_no_longer_needs_water(client, bed, plant_in_bed, monkeypatch):
+    from apps.ml_service.app import watering_engine
+    monkeypatch.setattr(watering_engine, 'fetch_forecast_window', lambda *_: (None, None))
+    url = f'/api/gardens/{bed.garden_id}/watering-status'
+    assert client.get(url).json()['beds'][0]['label'] in ('water_today', 'urgent')
+    _water(client, bed)
+    assert client.get(url).json()['beds'][0]['label'] == 'ok'

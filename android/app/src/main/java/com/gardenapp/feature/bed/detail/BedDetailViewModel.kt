@@ -13,6 +13,7 @@ import com.gardenapp.core.model.LibraryListEntry
 import com.gardenapp.core.model.MoistureCheckin
 import com.gardenapp.core.model.PlantObservation
 import com.gardenapp.core.model.RotationWarnings
+import com.gardenapp.core.model.WateringUndo
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.util.DateUtil
 import java.time.LocalDate
@@ -69,6 +70,7 @@ data class BedDetailUiState(
     val moistureCheckins: List<MoistureCheckin> = emptyList(),
     val isSavingMoisture: Boolean = false,
     val isWatering: Boolean = false,
+    val wateringUndo: WateringUndo? = null,   // set while [message] offers to undo
 )
 
 @HiltViewModel
@@ -179,7 +181,8 @@ class BedDetailViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         bed = _uiState.value.bed?.copy(lastWatered = today),
                         isWatering = false,
-                        message = "Bed watered",
+                        message = if (r.data == null) "Already watered today" else "Bed watered",
+                        wateringUndo = r.data,
                     )
                     persistGrid(_uiState.value.placed)
                 }
@@ -188,6 +191,19 @@ class BedDetailViewModel @Inject constructor(
                     error = "Couldn't save that watering: ${r.message}",
                 )
                 else -> _uiState.value = _uiState.value.copy(isWatering = false)
+            }
+        }
+    }
+
+    fun undoWatering() {
+        val undo = _uiState.value.wateringUndo ?: return
+        _uiState.value = _uiState.value.copy(message = null, wateringUndo = null)
+        viewModelScope.launch {
+            when (val r = repository.undoWatering(bedId, undo)) {
+                is NetworkResult.Error -> _uiState.value = _uiState.value.copy(
+                    error = "Couldn't undo that watering: ${r.message}",
+                )
+                else -> loadGrid(force = true)   // the date before this one may be any plant's
             }
         }
     }
@@ -449,7 +465,7 @@ class BedDetailViewModel @Inject constructor(
             showObsForm = false,
         )
     }
-    fun dismissMessage() { _uiState.value = _uiState.value.copy(message = null) }
+    fun dismissMessage() { _uiState.value = _uiState.value.copy(message = null, wateringUndo = null) }
     fun dismissError() { _uiState.value = _uiState.value.copy(error = null) }
 
     // ── Observations ─────────────────────────────────────────────────────────

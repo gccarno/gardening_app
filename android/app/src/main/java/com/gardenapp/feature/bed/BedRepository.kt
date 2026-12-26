@@ -17,6 +17,7 @@ import com.gardenapp.core.model.LibraryListResponse
 import com.gardenapp.core.model.MoistureCheckin
 import com.gardenapp.core.model.PlantObservation
 import com.gardenapp.core.model.RotationWarnings
+import com.gardenapp.core.model.WateringUndo
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.network.toNetworkError
@@ -187,9 +188,18 @@ class BedRepository @Inject constructor(
         NetworkResult.Error(e.message ?: "Load failed")
     }
 
-    /** Marks every plant in the bed as watered on [date]. */
-    suspend fun waterBed(bedId: Int, date: String): NetworkResult<Unit> = try {
-        api.waterBed(bedId, mapOf("date" to date))
+    /** Marks every plant in the bed as watered on [date]. Null when it already was. */
+    suspend fun waterBed(bedId: Int, date: String): NetworkResult<WateringUndo?> = try {
+        val undo = api.waterBed(bedId, mapOf("date" to date)).undo
+        cacheDao.deleteBedGrid(bedId)
+        NetworkResult.Success(undo)
+    } catch (e: Exception) {
+        e.toNetworkError(TAG)
+    }
+
+    suspend fun undoWatering(bedId: Int, undo: WateringUndo): NetworkResult<Unit> = try {
+        api.undoWaterBed(bedId, undo)
+        cacheDao.deleteBedGrid(bedId)
         NetworkResult.Success(Unit)
     } catch (e: Exception) {
         e.toNetworkError(TAG)
