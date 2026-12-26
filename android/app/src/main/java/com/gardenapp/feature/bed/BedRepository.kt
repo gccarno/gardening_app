@@ -187,6 +187,14 @@ class BedRepository @Inject constructor(
         NetworkResult.Error(e.message ?: "Load failed")
     }
 
+    /** Marks every plant in the bed as watered on [date]. */
+    suspend fun waterBed(bedId: Int, date: String): NetworkResult<Unit> = try {
+        api.waterBed(bedId, mapOf("date" to date))
+        NetworkResult.Success(Unit)
+    } catch (e: Exception) {
+        e.toNetworkError(TAG)
+    }
+
     /** The backend writes exactly the keys in [fields]; a null value clears one. */
     suspend fun saveCare(bedPlantId: Int, fields: Map<String, String?>): NetworkResult<Unit> =
         try {

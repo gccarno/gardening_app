@@ -178,6 +178,26 @@ fun BedDetailScreen(
                                 bed.soilPh?.let {
                                     Text("Soil pH: $it", style = MaterialTheme.typography.bodySmall)
                                 }
+                                if (uiState.placed.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            bed.lastWatered?.let { "Last watered: ${DateUtil.relativeDate(it)}" }
+                                                ?: "Not watered yet",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Button(
+                                            onClick = viewModel::waterBed,
+                                            enabled = !uiState.isWatering,
+                                            modifier = Modifier.testTag("water-bed"),
+                                        ) { Text("Water this bed") }
+                                    }
+                                }
                             }
                         }
 

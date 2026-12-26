@@ -105,6 +105,19 @@ class C20BedGridTest : ComposeE2eTest() {
     }
 
     @Test
+    fun t2b_waterThisBed_marksEveryPlant() {
+        openBed()
+        tapTag("water-bed")
+        waitForText("Last watered: Today")
+
+        val placed = E2e.getObject("/api/beds/${E2e.bedId}/grid").getJSONArray("placed")
+        for (i in 0 until placed.length()) {
+            val bp = E2e.getObject("/api/bedplants/${placed.getJSONObject(i).getInt("id")}")
+            assertEquals(java.time.LocalDate.now().toString(), bp.optString("last_watered"))
+        }
+    }
+
+    @Test
     fun t3_tappingPlant_savesFullCareRecord() {
         openBed()
         waitForTag("bed-cell-0-0")
