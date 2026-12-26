@@ -1,9 +1,12 @@
 package com.gardenapp
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,14 +15,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gardenapp.core.model.BedWatering
 import com.gardenapp.core.model.DashboardTask
 import com.gardenapp.core.model.Garden
+import com.gardenapp.core.model.GridPlant
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.WateringStatus
+import com.gardenapp.feature.bed.detail.components.PlantGrid
+import com.gardenapp.feature.bed.detail.components.bedCellTag
 import com.gardenapp.feature.dashboard.components.BedsToWaterCard
 import com.gardenapp.feature.dashboard.components.TasksDueCard
 import com.gardenapp.feature.garden.list.components.GardenCard
@@ -101,6 +108,25 @@ class TapAndScrollTest {
         rule.onNodeWithText("Greens").assertDoesNotExist()
         touch("Water")
         rule.runOnIdle { assertEquals(1, watered) }
+    }
+
+    @Test
+    fun bedMapFillsTheWidthAndItsCellsRespondToTaps() {
+        var tapped: Pair<Int, Int>? = null
+        rule.setContent {
+            Box(Modifier.width(320.dp)) {
+                PlantGrid(
+                    widthFt = 4, heightFt = 2,
+                    placed = listOf(GridPlant(1, gridX = 24, gridY = 0, plantId = 1, plantName = "Tomato", spacingIn = 24f)),
+                    onCellTap = { x, y -> tapped = x to y },
+                    onCellLongPress = { _, _ -> },
+                )
+            }
+        }
+        // Last column, second row: inside the 2x2 plant that starts at column 2.
+        rule.onNodeWithTag(bedCellTag(3, 1)).assertWidthIsEqualTo(80.dp).assertContentDescriptionEquals("Tomato")
+            .performTouchInput { click() }
+        rule.runOnIdle { assertEquals(36 to 12, tapped) }
     }
 
     @Test

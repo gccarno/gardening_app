@@ -178,13 +178,6 @@ fun BedDetailScreen(
                                     "${bed.widthFt.toInt()}ft × ${bed.heightFt.toInt()}ft · ${uiState.placed.size} plants",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
-                                bed.soilNotes?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                bed.soilPh?.let {
-                                    Text("Soil pH: $it", style = MaterialTheme.typography.bodySmall)
-                                }
                                 if (uiState.placed.isNotEmpty()) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -213,6 +206,38 @@ fun BedDetailScreen(
                             isRefreshing = uiState.isLoading,
                             refreshFailed = uiState.refreshFailed,
                         )
+
+                        // The grid
+                        if (uiState.isLoading || uiState.isPlacing) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+
+                        PlantGrid(
+                            widthFt = bed.widthFt.toInt().coerceAtLeast(1),
+                            heightFt = bed.heightFt.toInt().coerceAtLeast(1),
+                            placed = uiState.placed,
+                            onCellTap = viewModel::onCellTap,
+                            onCellLongPress = viewModel::onCellLongPress,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        // Instructions
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                "Tap empty cell to place a plant  ·  Tap plant to log care  ·  Long press to remove",
+                                modifier = Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+
+                        // Legend
+                        if (uiState.placed.isNotEmpty()) {
+                            PlantLegend(placed = uiState.placed)
+                        }
 
                         // Soil moisture check-in
                         val todayReading = uiState.moistureCheckins
@@ -255,42 +280,29 @@ fun BedDetailScreen(
                             }
                         }
 
-                        // Instructions
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                "Tap empty cell to place a plant  ·  Tap plant to log care  ·  Long press to remove",
-                                modifier = Modifier.padding(10.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-
-                        // The grid
-                        if (uiState.isLoading || uiState.isPlacing) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-
-                        PlantGrid(
-                            widthFt = bed.widthFt.toInt().coerceAtLeast(1),
-                            heightFt = bed.heightFt.toInt().coerceAtLeast(1),
-                            placed = uiState.placed,
-                            onCellTap = viewModel::onCellTap,
-                            onCellLongPress = viewModel::onCellLongPress,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        // Legend
-                        if (uiState.placed.isNotEmpty()) {
-                            PlantLegend(placed = uiState.placed)
-                        }
-
                         // Rotation warnings
                         uiState.rotationWarnings?.let { rw ->
                             if (rw.familiesInBed.isNotEmpty()) {
                                 RotationWarningsCard(rw.familiesInBed.map { "${it.family} (${it.plantName})" })
+                            }
+                        }
+
+                        // Soil details
+                        if (bed.soilNotes != null || bed.soilPh != null) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text("Soil", style = MaterialTheme.typography.titleSmall)
+                                    bed.soilNotes?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    bed.soilPh?.let {
+                                        Text("Soil pH: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
                         }
 

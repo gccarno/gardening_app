@@ -11,6 +11,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -81,12 +84,20 @@ fun TaskRow(
         val typeColor = Color(TaskType.from(task.taskType).color)
         ListItem(
             leadingContent = {
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .height(40.dp)
-                        .background(typeColor, shape = MaterialTheme.shapes.small),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(40.dp)
+                            .background(typeColor, shape = MaterialTheme.shapes.small),
+                    )
+                    Checkbox(
+                        checked = task.completed,
+                        onCheckedChange = { onComplete() },
+                        modifier = Modifier.testTag("complete-task-${task.id}")
+                            .semantics { contentDescription = "Complete ${task.title}" },
+                    )
+                }
             },
             headlineContent = {
                 Text(
