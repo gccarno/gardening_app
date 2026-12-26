@@ -101,7 +101,10 @@ class D30PlantsTasksTest : ComposeE2eTest() {
         rule.onAllNodes(hasContentDescription("Toggle view")).onFirst().performClick()
 
         // Tick it off, undo, tick it off again.
-        fun isDone() = E2e.getArray("/api/tasks?garden_id=${E2e.gardenId}&completed=true").length() == 1
+        fun isDone(): Boolean {
+            val all = E2e.getArray("/api/tasks?garden_id=${E2e.gardenId}")
+            return (0 until all.length()).map(all::getJSONObject).first { it.getInt("id") == taskId }.getBoolean("completed")
+        }
         tapTag("complete-task-$taskId")
         waitForText("$title done")
         assertTrue(isDone())
