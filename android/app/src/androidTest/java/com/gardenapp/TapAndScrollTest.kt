@@ -8,16 +8,20 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.gardenapp.core.model.BedWatering
 import com.gardenapp.core.model.DashboardTask
 import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
-import com.gardenapp.feature.dashboard.components.UpcomingTasksCard
+import com.gardenapp.core.model.WateringStatus
+import com.gardenapp.feature.dashboard.components.BedsToWaterCard
+import com.gardenapp.feature.dashboard.components.TasksDueCard
 import com.gardenapp.feature.garden.list.components.GardenCard
 import com.gardenapp.feature.plant.list.components.GanttChart
 import org.junit.Assert.assertEquals
@@ -56,20 +60,47 @@ class TapAndScrollTest {
     @Test
     fun dashboardTasksAndSeeAllRespondToTaps() {
         var openedTask: Int? = null
+        var completed: Int? = null
         var sawAll = false
+        val today = LocalDate.now()
         rule.setContent {
-            UpcomingTasksCard(
-                tasks = listOf(DashboardTask(id = 7, title = "Water beans")),
+            TasksDueCard(
+                tasks = listOf(
+                    DashboardTask(id = 7, title = "Water beans", dueDate = today.minusDays(2).toString()),
+                    DashboardTask(id = 8, title = "Prune roses", dueDate = today.plusDays(1).toString()),
+                ),
+                busyTaskIds = emptySet(),
+                onComplete = { completed = it.id },
                 onSeeAll = { sawAll = true },
                 onTaskClick = { openedTask = it },
             )
         }
         touch("Water beans")
         touch("See all")
+        rule.onNodeWithTag("complete-task-7").performTouchInput { click() }
+        rule.onNodeWithText("Prune roses").assertDoesNotExist()   // not due yet
         rule.runOnIdle {
             assertEquals(7, openedTask)
+            assertEquals(7, completed)
             assertTrue(sawAll)
         }
+    }
+
+    @Test
+    fun onlyBedsThatNeedWaterAreListed() {
+        var watered: Int? = null
+        rule.setContent {
+            BedsToWaterCard(
+                watering = WateringStatus(true, listOf(
+                    BedWatering(1, "Tomato Bed", "urgent"), BedWatering(2, "Greens", "consider"))),
+                busyBedIds = emptySet(),
+                onWater = { watered = it.bedId },
+                onBedClick = {},
+            )
+        }
+        rule.onNodeWithText("Greens").assertDoesNotExist()
+        touch("Water")
+        rule.runOnIdle { assertEquals(1, watered) }
     }
 
     @Test

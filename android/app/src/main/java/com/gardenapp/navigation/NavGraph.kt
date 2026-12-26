@@ -100,6 +100,7 @@ fun GardenNavGraph() {
                     onNavigateToIdentify = { navController.navigate(Screen.Identify.route) },
                     onNavigateToTasks = { navController.navigateToTab(Screen.Tasks) },
                     onNavigateToTask = { id -> navController.navigate(Screen.TaskForm.route(id)) },
+                    onNavigateToBed = { id -> navController.navigate(Screen.BedDetail.route(id)) },
                 )
             }
             composable(Screen.Identify.route) {

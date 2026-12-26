@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,11 +35,29 @@ fun DashboardScreen(
     onNavigateToIdentify: () -> Unit = {},
     onNavigateToTasks: () -> Unit,
     onNavigateToTask: (Int) -> Unit,
+    onNavigateToBed: (Int) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
+
+    // Runs again whenever the screen comes back; the first time, the view model is loading already.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (opened) viewModel.onReturn() else opened = true }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(uiState.notice) {
+        uiState.notice?.let { notice ->
+            val result = snackbarHostState.showSnackbar(
+                message = notice.text,
+                actionLabel = "Undo".takeIf { notice.undo != null },
+                duration = SnackbarDuration.Long,
+            )
+            viewModel.dismissNotice(notice)
+            if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
+        }
+    }
 
     // Scroll to bottom when new chat messages arrive
     LaunchedEffect(uiState.chatMessages.size) {
@@ -81,6 +100,7 @@ fun DashboardScreen(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(onClick = viewModel::openChat) {
                 Icon(Icons.Default.Chat, "Open garden assistant")
@@ -142,6 +162,31 @@ fun DashboardScreen(
                             refreshFailed = uiState.refreshFailed,
                         )
 
+                        // Today
+                        uiState.watering?.let { watering ->
+                            BedsToWaterCard(
+                                watering = watering,
+                                busyBedIds = uiState.busyBedIds,
+                                onWater = viewModel::waterBed,
+                                onBedClick = onNavigateToBed,
+                            )
+                        }
+                        uiState.dashboard?.let { dash ->
+                            TasksDueCard(
+                                tasks = dash.upcomingTasks,
+                                busyTaskIds = uiState.busyTaskIds,
+                                onComplete = viewModel::completeTask,
+                                onSeeAll = onNavigateToTasks,
+                                onTaskClick = onNavigateToTask,
+                            )
+                        }
+
+                        // Weather
+                        uiState.weather?.let { weather ->
+                            Text("Weather", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            WeatherWidget(weather = weather)
+                        }
+
                         // Metrics
                         uiState.dashboard?.metrics?.let { metrics ->
                             MetricsRow(metrics = metrics)
@@ -154,24 +199,9 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Weather
-                        uiState.weather?.let { weather ->
-                            Text("Weather", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            WeatherWidget(weather = weather)
-                        }
-
                         // Tip of the day
                         uiState.tipOfDay?.let { tip ->
                             TipOfDayCard(tip = tip)
-                        }
-
-                        // Upcoming tasks
-                        uiState.dashboard?.let { dash ->
-                            UpcomingTasksCard(
-                                tasks = dash.upcomingTasks,
-                                onSeeAll = onNavigateToTasks,
-                                onTaskClick = onNavigateToTask,
-                            )
                         }
 
                         // Recent plants

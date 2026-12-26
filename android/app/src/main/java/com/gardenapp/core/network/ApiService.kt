@@ -62,6 +62,9 @@ interface ApiService {
     @GET("gardens/{id}/watering-status")
     suspend fun getWateringStatus(@Path("id") id: Int): JsonElement
 
+    @GET("gardens/{id}/watering-status")
+    suspend fun getBedWatering(@Path("id") id: Int): WateringStatus
+
     @GET("gardens/{id}/annotations")
     suspend fun getAnnotations(@Path("id") id: Int): JsonElement
 
@@ -133,7 +136,10 @@ interface ApiService {
     suspend fun waterBed(
         @Path("id") id: Int,
         @Body body: Map<String, @JvmSuppressWildcards Any?>,
-    ): JsonElement
+    ): WaterBedResponse
+
+    @POST("beds/{id}/water/undo")
+    suspend fun undoWaterBed(@Path("id") id: Int, @Body body: WateringUndo): JsonElement
 
     @GET("beds/{id}/grid")
     suspend fun getBedGrid(@Path("id") id: Int): BedGridResponse

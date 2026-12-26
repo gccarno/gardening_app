@@ -38,7 +38,14 @@ fun BedDetailScreen(
         uiState.error?.let { snackbarHostState.showSnackbar(it); viewModel.dismissError() }
     }
     LaunchedEffect(uiState.message) {
-        uiState.message?.let { snackbarHostState.showSnackbar(it); viewModel.dismissMessage() }
+        uiState.message?.let {
+            val result = snackbarHostState.showSnackbar(
+                message = it,
+                actionLabel = "Undo".takeIf { uiState.wateringUndo != null },
+                duration = if (uiState.wateringUndo != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoWatering() else viewModel.dismissMessage()
+        }
     }
 
     // Plant picker sheet

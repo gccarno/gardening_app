@@ -3,10 +3,17 @@ package com.gardenapp.feature.dashboard
 import com.gardenapp.core.database.entities.Cached
 import com.gardenapp.core.model.DashboardData
 import com.gardenapp.core.model.DashboardMetrics
+import com.gardenapp.core.model.BedWatering
+import com.gardenapp.core.model.DashboardTask
 import com.gardenapp.core.model.Garden
+import com.gardenapp.core.model.Task
+import com.gardenapp.core.model.WateringStatus
+import com.gardenapp.core.model.WateringUndo
 import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
+import com.gardenapp.feature.bed.BedRepository
+import com.gardenapp.feature.task.TaskRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -36,6 +43,8 @@ class DashboardViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var repository: DashboardRepository
     private lateinit var api: ApiService
+    private val beds = mockk<BedRepository>()
+    private val tasks = mockk<TaskRepository>()
 
     private val garden = Garden(id = 3, name = "Backyard")
     private val cachedDash = DashboardData(metrics = DashboardMetrics(bedCount = 2), season = "Summer")
@@ -56,12 +65,13 @@ class DashboardViewModelTest {
         coEvery { repository.cachedDashboard(any()) } returns null
         coEvery { repository.refreshDashboard(any(), any()) } returns
             NetworkResult.Success(Cached(freshDash, 5_000L))
+        coEvery { repository.getWatering(any()) } returns null
     }
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = DashboardViewModel(repository, api)
+    private fun viewModel() = DashboardViewModel(repository, api, beds, tasks)
 
     @Test
     fun `cached dashboard is on screen while the refresh is still in flight`() =
@@ -226,5 +236,71 @@ class DashboardViewModelTest {
 
         assertEquals(8, vm.uiState.value.selectedGardenId)
         assertNull(vm.uiState.value.weather)
+    }
+
+    private val tomatoBed = BedWatering(7, "Tomato Bed", "urgent")
+    private val greens = BedWatering(8, "Greens", "water_today")
+
+    @Test
+    fun `watering a bed takes it off the list, and undo puts it back`() = runTest(dispatcher) {
+        val undo = WateringUndo("2026-12-26", 4, emptyList())
+        coEvery { repository.getWatering(3) } returns WateringStatus(true, listOf(tomatoBed, greens))
+        coEvery { beds.waterBed(7, any()) } returns NetworkResult.Success(undo)
+        coEvery { beds.undoWatering(7, undo) } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.waterBed(tomatoBed)
+        vm.waterBed(tomatoBed)   // a double tap sends one request
+        advanceUntilIdle()
+        assertEquals(listOf(greens), vm.uiState.value.watering?.beds)
+        coVerify(exactly = 1) { beds.waterBed(7, any()) }
+
+        vm.uiState.value.notice!!.undo!!()
+        advanceUntilIdle()
+        coVerify { beds.undoWatering(7, undo) }
+        assertEquals(listOf(tomatoBed, greens), vm.uiState.value.watering?.beds)
+    }
+
+    @Test
+    fun `a watering that fails keeps the bed on the list and says so`() = runTest(dispatcher) {
+        coEvery { repository.getWatering(3) } returns WateringStatus(true, listOf(tomatoBed))
+        coEvery { beds.waterBed(any(), any()) } returns NetworkResult.Error("offline")
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.waterBed(tomatoBed)
+        advanceUntilIdle()
+        assertEquals(listOf(tomatoBed), vm.uiState.value.watering?.beds)
+        assertEquals("Couldn't save that watering: offline", vm.uiState.value.notice?.text)
+        assertNull(vm.uiState.value.notice?.undo)
+    }
+
+    @Test
+    fun `a completed task leaves the list even when the refresh fails`() = runTest(dispatcher) {
+        val weed = DashboardTask(1, "Weed")
+        val dash = freshDash.copy(upcomingTasks = listOf(weed, DashboardTask(2, "Mulch")))
+        coEvery { repository.refreshDashboard(3, false) } returns NetworkResult.Success(Cached(dash, 5_000L))
+        coEvery { repository.refreshDashboard(3, true) } returns NetworkResult.Error("offline")
+        coEvery { tasks.completeTask(1) } returns NetworkResult.Success(Task(id = 1, title = "Weed"))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.completeTask(weed)
+        advanceUntilIdle()
+        assertEquals(listOf(2), vm.uiState.value.dashboard?.upcomingTasks?.map { it.id })
+
+        vm.uiState.value.notice!!.undo!!()
+        advanceUntilIdle()
+        coVerify(exactly = 2) { tasks.completeTask(1) }
+    }
+
+    @Test
+    fun `coming back to the screen reloads beds and tasks`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onReturn()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repository.refreshDashboard(3, true) }
+        coVerify(exactly = 2) { repository.getWatering(3) }
     }
 }
