@@ -68,6 +68,7 @@ data class BedDetailUiState(
     // Soil moisture check-ins, newest first
     val moistureCheckins: List<MoistureCheckin> = emptyList(),
     val isSavingMoisture: Boolean = false,
+    val isWatering: Boolean = false,
 )
 
 @HiltViewModel
@@ -164,6 +165,29 @@ class BedDetailViewModel @Inject constructor(
                     error = "Couldn't save that reading: ${r.message}",
                 )
                 else -> _uiState.value = _uiState.value.copy(isSavingMoisture = false)
+            }
+        }
+    }
+
+    fun waterBed() {
+        if (_uiState.value.isWatering) return
+        val today = DateUtil.formatDate(LocalDate.now())   // local date, not the server's UTC one
+        _uiState.value = _uiState.value.copy(isWatering = true)
+        viewModelScope.launch {
+            when (val r = repository.waterBed(bedId, today)) {
+                is NetworkResult.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        bed = _uiState.value.bed?.copy(lastWatered = today),
+                        isWatering = false,
+                        message = "Bed watered",
+                    )
+                    persistGrid(_uiState.value.placed)
+                }
+                is NetworkResult.Error -> _uiState.value = _uiState.value.copy(
+                    isWatering = false,
+                    error = "Couldn't save that watering: ${r.message}",
+                )
+                else -> _uiState.value = _uiState.value.copy(isWatering = false)
             }
         }
     }
@@ -411,6 +435,8 @@ class BedDetailViewModel @Inject constructor(
                     isSavingCare = false, careSheetPlant = null, message = "Care saved",
                 )
             }
+            // The bed shows when it was last watered.
+            if (r !is NetworkResult.Error && "last_watered" in changed) loadGrid(force = true)
         }
     }
 

@@ -129,6 +129,12 @@ interface ApiService {
         @Body body: Map<String, @JvmSuppressWildcards Any?>,
     ): JsonElement
 
+    @POST("beds/{id}/water")
+    suspend fun waterBed(
+        @Path("id") id: Int,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): JsonElement
+
     @GET("beds/{id}/grid")
     suspend fun getBedGrid(@Path("id") id: Int): BedGridResponse
 

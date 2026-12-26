@@ -283,4 +283,33 @@ class BedDetailViewModelTest {
 
         coVerify { repository.saveCare(42, mapOf("health_notes" to null, "stage" to "flowering")) }
     }
+
+    @Test
+    fun `watering the bed marks it watered today and keeps that in the cache`() = runTest(dispatcher) {
+        val today = DateUtil.formatDate(LocalDate.now())
+        coEvery { repository.waterBed(7, today) } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.waterBed()
+        vm.waterBed()   // a double tap sends one request
+        advanceUntilIdle()
+
+        assertEquals(today, vm.uiState.value.bed?.lastWatered)
+        coVerify(exactly = 1) { repository.waterBed(7, today) }
+        coVerify { repository.cacheBedGrid(7, BedGridResponse(bed.copy(lastWatered = today), listOf(wideePlant))) }
+    }
+
+    @Test
+    fun `a watering that fails is reported and not shown as done`() = runTest(dispatcher) {
+        coEvery { repository.waterBed(any(), any()) } returns NetworkResult.Error("offline")
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.waterBed()
+        advanceUntilIdle()
+
+        assertEquals("Couldn't save that watering: offline", vm.uiState.value.error)
+        assertNull(vm.uiState.value.bed?.lastWatered)
+    }
 }
