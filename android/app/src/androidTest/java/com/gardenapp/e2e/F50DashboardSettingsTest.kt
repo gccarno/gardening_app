@@ -3,7 +3,10 @@ package com.gardenapp.e2e
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
@@ -32,6 +35,9 @@ class F50DashboardSettingsTest : ComposeE2eTest() {
 
         // "See all" switches to the Tasks tab.
         waitForText("See all")
+        // Swipe as well: the floating chat button can cover a link at the bottom of the screen.
+        rule.onNode(hasText("See all")).performScrollTo()
+        rule.onRoot().performTouchInput { swipeUp(startY = centerY, endY = top + height / 8f) }
         rule.onNode(hasText("See all")).performScrollTo().performClick()
         rule.waitUntil(timeoutMillis = loadTimeout) {
             rule.onAllNodes(hasContentDescription("Add task")).fetchSemanticsNodes().isNotEmpty()
