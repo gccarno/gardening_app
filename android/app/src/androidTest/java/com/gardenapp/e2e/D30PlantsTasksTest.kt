@@ -100,8 +100,16 @@ class D30PlantsTasksTest : ComposeE2eTest() {
         rule.waitForIdle()
         rule.onAllNodes(hasContentDescription("Toggle view")).onFirst().performClick()
 
-        // Complete + delete via the endpoints the row controls call.
-        E2e.post("/api/tasks/$taskId/complete")
+        // Tick it off, undo, tick it off again.
+        fun isDone() = E2e.getArray("/api/tasks?garden_id=${E2e.gardenId}&completed=true").length() == 1
+        tapTag("complete-task-$taskId")
+        waitForText("$title done")
+        assertTrue(isDone())
+        tap("Undo", substring = false)
+        rule.waitUntil(timeoutMillis = loadTimeout) { !isDone() }
+        waitForTag("complete-task-$taskId")
+        tapTag("complete-task-$taskId")
+        rule.waitUntil(timeoutMillis = loadTimeout) { isDone() }
         E2e.delete("/api/tasks/$taskId")
     }
 
