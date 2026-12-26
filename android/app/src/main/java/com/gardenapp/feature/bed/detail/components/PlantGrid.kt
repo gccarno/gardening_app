@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -41,7 +42,7 @@ import com.gardenapp.feature.bed.detail.cellToPlantMap
 
 /** 1ft per cell. Cells fill the width, but stay big enough to tap and no bigger than a label needs. */
 private val MIN_CELL: Dp = 56.dp
-private val MAX_CELL: Dp = 112.dp
+private val MAX_CELL: Dp = 128.dp
 
 /** Test tag for the cell at (col, row) — used by the instrumented bed-grid test. */
 fun bedCellTag(col: Int, row: Int) = "bed-cell-$col-$row"
@@ -83,11 +84,11 @@ fun PlantGrid(
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
     val emptyFill = MaterialTheme.colorScheme.surfaceVariant
     val textMeasurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.Center)
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.Center, letterSpacing = 0.sp)
 
     val cellToPlant = remember(placed) { cellToPlantMap(placed) }
 
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
         val cell = (maxWidth / cols).coerceIn(MIN_CELL, MAX_CELL)
         Box(
             modifier = Modifier
@@ -152,7 +153,7 @@ private fun Density.plantTiles(
     ).deflate(1.dp.toPx())
     val color = plantColor(gp.plantName)
     val fill = color.copy(alpha = 0.7f).compositeOver(emptyFill)
-    val inner = rect.deflate(3.dp.toPx())
+    val inner = rect.deflate(2.dp.toPx())
     val box = Constraints(maxWidth = inner.width.toInt(), maxHeight = inner.height.toInt())
     fun label(size: Int) = textMeasurer.measure(
         text = gp.plantName,
@@ -168,7 +169,7 @@ private fun Density.plantTiles(
 }
 
 /** Label sizes to try, in sp. */
-private val LABEL_SIZES = 14 downTo 10
+private val LABEL_SIZES = 14 downTo 9
 
 private fun DrawScope.drawGrid(
     cols: Int,
