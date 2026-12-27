@@ -28,7 +28,9 @@ import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.SyncChange
 import com.gardenapp.feature.plant.list.components.FROST_SEASON_COLOR
 import com.gardenapp.feature.plant.list.components.GanttChart
+import com.gardenapp.feature.plant.list.components.PlantPicture
 import com.gardenapp.feature.plant.list.components.groupByBed
+import com.gardenapp.feature.plant.list.components.harvestCountdown
 import com.gardenapp.feature.plant.list.components.matches
 import java.time.LocalDate
 
@@ -200,6 +202,7 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
     }
 
     ListItem(
+        leadingContent = { PlantPicture(plant.imageFilename) },
         headlineContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(plant.name, fontWeight = FontWeight.Medium)
@@ -215,7 +218,21 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
                 plant.type?.replaceFirstChar(Char::uppercase),
                 plant.plantedDate?.let { "Planted $it" },
             )
-            if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
+            val harvest = harvestCountdown(plant, LocalDate.now())
+            if (parts.isNotEmpty() || harvest != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
+                    harvest?.let {
+                        LinearProgressIndicator(
+                            progress = { it.progress },
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            drawStopIndicator = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(it.label, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
