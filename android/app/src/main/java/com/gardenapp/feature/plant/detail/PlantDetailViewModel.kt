@@ -3,8 +3,10 @@ package com.gardenapp.feature.plant.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.PlantDetail
 import com.gardenapp.core.network.NetworkResult
+import com.gardenapp.feature.garden.GardenRepository
 import com.gardenapp.feature.plant.PlantRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +16,7 @@ import javax.inject.Inject
 
 data class PlantDetailUiState(
     val plant: PlantDetail? = null,
+    val gardens: List<Garden> = emptyList(),
     val fetchedAt: Long? = null,
     val isLoading: Boolean = true,
     val refreshFailed: Boolean = false,
@@ -26,6 +29,7 @@ data class PlantDetailUiState(
 class PlantDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: PlantRepository,
+    gardenRepository: GardenRepository,
 ) : ViewModel() {
 
     private val plantId: Int = checkNotNull(savedStateHandle["plantId"])
@@ -34,6 +38,9 @@ class PlantDetailViewModel @Inject constructor(
     val uiState: StateFlow<PlantDetailUiState> = _uiState
 
     init {
+        viewModelScope.launch {
+            gardenRepository.gardens.collect { _uiState.value = _uiState.value.copy(gardens = it) }
+        }
         load()
     }
 
