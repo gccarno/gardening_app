@@ -71,3 +71,10 @@ data class DashboardActivity(
     val title: String,
     @SerialName("completed_date") val completedDate: String? = null,
 )
+
+@Serializable
+data class ClearPreview(val plants: List<ClearablePlant>)
+
+/** All plants of one name in a garden. [perennial] is a guess, mostly from the name. */
+@Serializable
+data class ClearablePlant(val name: String, val count: Int = 1, val perennial: Boolean = false)
