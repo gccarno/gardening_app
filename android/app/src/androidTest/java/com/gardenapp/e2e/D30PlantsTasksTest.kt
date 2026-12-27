@@ -1,5 +1,6 @@
 package com.gardenapp.e2e
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -47,6 +48,19 @@ class D30PlantsTasksTest : ComposeE2eTest() {
         for (tab in listOf("Overview", "Calendar", "How to Grow", "Companions", "Soil")) {
             runCatching { tap(tab, substring = false) }
         }
+    }
+
+    @Test
+    fun t1b_searchFindsThePlant_andNothingElse() {
+        navTo("Plants")
+        type("Search by name", E2e.testName("Android Tomato"))
+        waitForText("Not in a bed")
+        rule.onNodeWithText("Not in a bed").assertIsDisplayed()
+        tapDescription("Clear search")
+        type("Search by name", "no such plant")
+        waitForText("No match in Planning")
+        tapDescription("Clear search")
+        waitForTextGone("No match in Planning")
     }
 
     @Test

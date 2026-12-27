@@ -2,12 +2,17 @@ package com.gardenapp.feature.plant.list
 
 import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
+import com.gardenapp.feature.plant.list.components.BedGroup
 import com.gardenapp.feature.plant.list.components.TimelineRow
 import com.gardenapp.feature.plant.list.components.frostSeasons
+import com.gardenapp.feature.plant.list.components.groupByBed
+import com.gardenapp.feature.plant.list.components.matches
 import com.gardenapp.feature.plant.list.components.parseFrostDay
 import com.gardenapp.feature.plant.list.components.timelineRows
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.MonthDay
@@ -44,6 +49,19 @@ class TimelineTest {
             listOf("# Greens · Home", "Kale", "# Greens · Plot", "Chard"),
             lines(plants, listOf(Garden(1, "Home"), Garden(2, "Plot"))),
         )
+    }
+
+    @Test
+    fun `the plant list keeps its own order inside a bed`() {
+        val plants = listOf(plant("Basil", "2026-06-01", 1, "Greens"), plant("Kale", "2026-05-01", 1, "Greens"))
+        assertEquals(listOf(BedGroup("Greens", plants)), groupByBed(plants, listOf(Garden(1, "Home"))))
+    }
+
+    @Test
+    fun `search looks at name, type and beds, in any word order`() {
+        val kale = plant("Red Kale", "2026-05-01", 1, "North Bed").copy(type = "vegetable")
+        listOf("", "  ", "kale", "KALE red", "veg", "north kale").forEach { assertTrue(it, kale.matches(it)) }
+        listOf("tomato", "kale south").forEach { assertFalse(it, kale.matches(it)) }
     }
 
     @Test
