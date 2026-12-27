@@ -2,7 +2,7 @@
 from datetime import date
 
 from apps.backend.app.db.models import (
-    BedPlant, CanvasPlant, Garden, GardenBed, GardenMember, JournalEntry, Plant, Task,
+    BedPlant, CanvasPlant, Garden, GardenBed, GardenMember, JournalEntry, Plant, PlantLibrary, Task,
 )
 
 
@@ -59,3 +59,32 @@ def test_only_the_owner_can_clear(client, db, user):
     g, = _add(db, Garden(name="Friend's"))
     _add(db, GardenMember(garden_id=g.id, user_id=user.id, role='editor'))
     assert client.post(f'/api/gardens/{g.id}/clear').status_code == 403
+
+
+def test_plants_named_to_keep_stay_as_they_are(client, db, garden, bed, plant_in_bed):
+    berry, mint = _add(db, Plant(name='Strawberry', garden_id=garden.id, status='growing'),
+                       Plant(name='Pot Mint', garden_id=garden.id, status='growing'))
+    _add(db, BedPlant(bed_id=bed.id, plant_id=berry.id),
+         Task(title='Net it', plant_id=berry.id, garden_id=garden.id),
+         CanvasPlant(garden_id=garden.id, label='Old Oak'), CanvasPlant(garden_id=garden.id, label='Bean Row'))
+
+    r = client.post(f'/api/gardens/{garden.id}/clear', json={'keep': ['Strawberry', 'Pot Mint', 'Old Oak']})
+
+    assert r.json()['cleared'] == 1
+    assert [bp.plant_id for bp in db.query(BedPlant)] == [berry.id]
+    assert [cp.label for cp in db.query(CanvasPlant)] == ['Old Oak']
+    assert (berry.status, mint.status, plant_in_bed.status) == ('growing', 'growing', 'harvested')
+    assert db.query(Task).count() == 1
+
+
+def test_preview_counts_by_name_and_suggests_perennials(client, db, garden, bed, plant_in_bed):
+    tree = PlantLibrary(name='Hazel', type='tree')
+    a, b, cherry, _ = _add(db, Plant(name='Everbearing Strawberry'), Plant(name='Everbearing Strawberry'),
+                           Plant(name='Cherry Tomato'), tree)
+    _add(db, BedPlant(bed_id=bed.id, plant_id=a.id), BedPlant(bed_id=bed.id, plant_id=b.id),
+         BedPlant(bed_id=bed.id, plant_id=cherry.id), CanvasPlant(garden_id=garden.id, plant_id=a.id),
+         CanvasPlant(garden_id=garden.id, library_id=tree.id), Plant(name='Next Year Pea', garden_id=garden.id))
+    plants = client.get(f'/api/gardens/{garden.id}/clear').json()['plants']
+    assert [(p['name'], p['count'], p['perennial']) for p in plants] == [
+        ('Everbearing Strawberry', 2, True), ('Hazel', 1, True),
+        ('Cherry Tomato', 1, False), (plant_in_bed.name, 1, False)]

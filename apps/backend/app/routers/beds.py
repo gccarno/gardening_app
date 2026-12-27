@@ -4,7 +4,6 @@ Bed and BedPlant API routes.
 import json
 import logging
 import os
-import re
 import time
 from datetime import date, timedelta
 from typing import Optional
@@ -21,7 +20,7 @@ from ..db.session import get_db
 from ..services.auth import (
     get_current_user, member_garden_ids, require_garden, require_resource,
 )
-from ..services.helpers import get_or_404, record_watering_event
+from ..services.helpers import get_or_404, is_kind_of, record_watering_event
 from ..services.storage import delete_static, save_static
 from sqlalchemy import or_
 
@@ -607,17 +606,15 @@ def _is_named_in(neighbors: Optional[str], name: str, family: Optional[str]) -> 
         listed = json.loads(neighbors or '[]')
     except ValueError:
         return False
-    # 'Tomato (Roma)' and 'Tomato, Roma' are both tomatoes
-    name = re.split(r'[(,]', name)[0].strip().lower()
     for entry in listed if isinstance(listed, list) else []:
         term = str(entry).split('(')[0].strip().lower()
         if not term:
             continue
         if term.startswith('brassica') and family and family.lower() == 'brassicaceae':
             return True
-        if term == 'potato' and name.startswith('sweet potato'):
+        if term == 'potato' and name.lower().startswith('sweet potato'):
             continue   # no relation
-        if re.search(rf'\b{re.escape(term)}(e?s)?$', name):
+        if is_kind_of(name, term):
             return True
     return False
 

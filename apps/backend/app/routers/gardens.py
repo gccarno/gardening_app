@@ -14,12 +14,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFi
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ..db.models import (Garden, GardenBed, GardenMember, Plant, Task, BedPlant, AppSetting, User,
+from ..db.models import (Garden, GardenBed, GardenMember, Plant, PlantLibrary, Task, BedPlant, AppSetting, User,
                          WeatherLog, WeatherForecastArchive, WateringEvent, MlWateringSnapshot,
                          SoilMoistureCheckin, CanvasPlant, CompostBin, JournalEntry, SeedTray)
 from ..db.session import get_db
 from ..services.auth import get_current_user, member_garden_ids, require_garden
-from ..services.helpers import FROST_DATES, get_or_404, get_season, record_watering_event
+from ..services.helpers import FROST_DATES, get_or_404, get_season, is_kind_of, record_watering_event
 from ..services.storage import delete_static, save_static
 
 router = APIRouter(prefix='/api', tags=['gardens'])
@@ -274,23 +274,73 @@ def api_garden_delete(garden_id: int,
     return {'ok': True}
 
 
-@router.post('/gardens/{garden_id}/clear')
-def api_garden_clear(garden_id: int,
-                     user: User = Depends(get_current_user),
-                     db: Session = Depends(get_db)):
-    """End of season: empty the beds and the planner map. Cleared plants stay on record
-    as harvested; plants still being planned, and not placed anywhere, are left alone."""
-    require_garden(db, user, garden_id, 'owner')
+# The library almost never says how long a plant lives, so go by name. Only used to
+# suggest what to keep, and a wrong guess here keeps a plant rather than losing it.
+_PERENNIALS = (
+    'apple', 'apricot', 'artichoke', 'asparagus', 'blackberry', 'blueberry', 'cherry', 'chives',
+    'cranberry', 'currant', 'elderberry', 'fig', 'gooseberry', 'grape', 'hop', 'horseradish',
+    'lavender', 'lemon balm', 'mint', 'oregano', 'peach', 'pear', 'peppermint', 'plum',
+    'raspberry', 'rhubarb', 'rose', 'rosemary', 'sage', 'sorrel', 'spearmint', 'strawberry', 'thyme',
+)
+
+
+def _is_perennial(name: str, entry: Optional[PlantLibrary]) -> bool:
+    if entry and ('perennial' in (entry.duration or '').lower() or entry.type in ('tree', 'shrub')):
+        return True
+    return any(is_kind_of(name, kind) for kind in _PERENNIALS)
+
+
+def _season_plants(db: Session, garden_id: int) -> list[tuple]:
+    """This season's plants as (name, plant, row), once per place each one is in. `row` is
+    its bed or map placement, None for a plant growing in neither. `plant` is None for
+    something only drawn on the map."""
     placed = (db.query(BedPlant).join(GardenBed, BedPlant.bed_id == GardenBed.id)
               .filter(GardenBed.garden_id == garden_id).all())
     drawn = db.query(CanvasPlant).filter_by(garden_id=garden_id).all()
-    growing = (db.query(Plant)
-               .filter(Plant.garden_id == garden_id,
-                       Plant.status.notin_(('planning', 'harvested'))).all())
-    plants = {row.plant for row in placed + drawn if row.plant} | set(growing)
+    found = []
+    for row in placed + drawn:
+        if row.plant:
+            name = row.plant.name
+        else:
+            name = row.label or (row.library_entry.name if row.library_entry else 'Unnamed')
+        found.append((name, row.plant, row))
+    seen = {plant for _, plant, _ in found}
+    growing = db.query(Plant).filter(Plant.garden_id == garden_id,
+                                     Plant.status.notin_(('planning', 'harvested')))
+    return found + [(plant.name, plant, None) for plant in growing if plant not in seen]
+
+
+@router.get('/gardens/{garden_id}/clear')
+def api_garden_clear_preview(garden_id: int,
+                             user: User = Depends(get_current_user),
+                             db: Session = Depends(get_db)):
+    """What clearing would take out, by name, and which of those usually come back."""
+    require_garden(db, user, garden_id, 'owner')
+    plants: dict[str, dict] = {}
+    seen = set()
+    for name, plant, row in _season_plants(db, garden_id):
+        item = plants.setdefault(name, {'name': name, 'count': 0, 'perennial': False})
+        entry = plant.library_entry if plant else row.library_entry
+        item['perennial'] = item['perennial'] or _is_perennial(name, entry)
+        if (plant or row) not in seen:
+            seen.add(plant or row)
+            item['count'] += 1
+    return {'plants': sorted(plants.values(), key=lambda p: (not p['perennial'], p['name'].lower()))}
+
+
+@router.post('/gardens/{garden_id}/clear')
+def api_garden_clear(garden_id: int, body: Optional[dict] = None,
+                     user: User = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """End of season: empty the beds and the planner map, except for plants named in
+    `keep`. Cleared plants stay on record as harvested; plants still being planned, and
+    not placed anywhere, are left alone."""
+    require_garden(db, user, garden_id, 'owner')
+    keep = set((body or {}).get('keep') or [])
+    going = [item for item in _season_plants(db, garden_id) if item[0] not in keep]
 
     cleared = 0
-    for plant in plants:
+    for plant in {plant for _, plant, _ in going if plant}:
         if plant.garden_id not in (None, garden_id) or any(
                 bp.bed.garden_id != garden_id for bp in plant.bed_plants):
             continue   # still growing in another garden
@@ -302,8 +352,9 @@ def api_garden_clear(garden_id: int,
             if not task.completed:
                 db.delete(task)
         cleared += 1
-    for row in placed + drawn:
-        db.delete(row)
+    for _, _, row in going:
+        if row:
+            db.delete(row)
     db.commit()
     return {'ok': True, 'cleared': cleared}
 

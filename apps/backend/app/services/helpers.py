@@ -2,6 +2,7 @@
 Shared constants, lookup tables, and utility functions used across routers.
 """
 import os
+import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -50,6 +51,15 @@ WMO = {
     85: 'Snow showers', 86: 'Heavy snow showers',
     95: 'Thunderstorm', 96: 'Thunderstorm w/ hail', 99: 'Thunderstorm w/ heavy hail',
 }
+
+
+# ── Plant names ───────────────────────────────────────────────────────────────
+
+def is_kind_of(name: str, kind: str) -> bool:
+    """Whether a plant name is a sort of `kind`: 'Cherry Tomato' and 'Tomato (Roma)' are
+    both tomatoes, but a 'Potato Bean' isn't a potato."""
+    name = re.split(r'[(,]', name)[0].strip()
+    return re.search(rf'\b{re.escape(kind)}(e?s)?$', name, re.IGNORECASE) is not None
 
 
 # ── Generic helpers ───────────────────────────────────────────────────────────
