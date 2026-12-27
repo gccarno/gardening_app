@@ -82,4 +82,24 @@ class GardenDetailViewModelTest {
         assertFalse(vm.uiState.value.isLoading)
         assertTrue("must not say weather is unavailable yet", vm.uiState.value.isWeatherLoading)
     }
+
+    @Test
+    fun `clearing reports success, or why it failed`() = runTest(dispatcher) {
+        coEvery { repository.getGarden(3) } returns NetworkResult.Success(located)
+        coEvery { repository.getWeather(3) } returns NetworkResult.Success(weather)
+        coEvery { repository.clearGarden(3) } returnsMany
+            listOf(NetworkResult.Error("offline"), NetworkResult.Success(Unit))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.clearGarden()
+        advanceUntilIdle()
+        assertEquals("Couldn't clear the garden: offline", vm.uiState.value.error)
+        assertEquals(null, vm.uiState.value.bulkCareMessage)
+
+        vm.clearGarden()
+        advanceUntilIdle()
+        assertEquals("Garden cleared", vm.uiState.value.bulkCareMessage)
+        assertFalse(vm.uiState.value.isClearing)
+    }
 }

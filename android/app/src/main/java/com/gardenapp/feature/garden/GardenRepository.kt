@@ -86,6 +86,17 @@ class GardenRepository @Inject constructor(
         NetworkResult.Error(e.message ?: "Delete failed")
     }
 
+    suspend fun clearGarden(id: Int): NetworkResult<Unit> = try {
+        api.clearGarden(id)
+        // Saved copies still show the old plants
+        cacheDao.clearBedGrid()
+        cacheDao.clearPlantDetail()
+        cacheDao.deleteDashboard(id)
+        NetworkResult.Success(Unit)
+    } catch (e: Exception) {
+        e.toNetworkError("GardenRepository")
+    }
+
     suspend fun getWeather(gardenId: Int): NetworkResult<WeatherData> = try {
         // Check cache first (TTL 30 min)
         val cached = weatherDao.getWeatherCache(gardenId)

@@ -283,7 +283,7 @@ private fun matchesTab(plant: Plant, tab: PlantTab): Boolean = when (tab) {
     PlantTab.Planning -> plant.status == null || plant.status in setOf("planning", "seeded", "germinated", "seedling")
     PlantTab.Growing -> plant.status in setOf("growing", "active", "transplanted")
     PlantTab.Reminders -> {
-        val harvest = plant.expectedHarvest ?: return false
+        val harvest = plant.expectedHarvest?.takeIf { plant.status != "harvested" } ?: return false
         try {
             val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(harvest))
             days in 0..30

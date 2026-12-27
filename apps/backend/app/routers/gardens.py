@@ -274,6 +274,40 @@ def api_garden_delete(garden_id: int,
     return {'ok': True}
 
 
+@router.post('/gardens/{garden_id}/clear')
+def api_garden_clear(garden_id: int,
+                     user: User = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """End of season: empty the beds and the planner map. Cleared plants stay on record
+    as harvested; plants still being planned, and not placed anywhere, are left alone."""
+    require_garden(db, user, garden_id, 'owner')
+    placed = (db.query(BedPlant).join(GardenBed, BedPlant.bed_id == GardenBed.id)
+              .filter(GardenBed.garden_id == garden_id).all())
+    drawn = db.query(CanvasPlant).filter_by(garden_id=garden_id).all()
+    growing = (db.query(Plant)
+               .filter(Plant.garden_id == garden_id,
+                       Plant.status.notin_(('planning', 'harvested'))).all())
+    plants = {row.plant for row in placed + drawn if row.plant} | set(growing)
+
+    cleared = 0
+    for plant in plants:
+        if plant.garden_id not in (None, garden_id) or any(
+                bp.bed.garden_id != garden_id for bp in plant.bed_plants):
+            continue   # still growing in another garden
+        plant.status = 'harvested'
+        # Plants placed from the bed map belong to a garden only through their bed. Left
+        # without either, they would be visible to every logged-in user.
+        plant.garden_id = garden_id
+        for task in plant.tasks:
+            if not task.completed:
+                db.delete(task)
+        cleared += 1
+    for row in placed + drawn:
+        db.delete(row)
+    db.commit()
+    return {'ok': True, 'cleared': cleared}
+
+
 # ── App settings ──────────────────────────────────────────────────────────────
 
 @router.get('/settings/default-garden')

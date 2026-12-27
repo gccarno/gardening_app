@@ -21,6 +21,7 @@ data class GardenDetailUiState(
     val isLoading: Boolean = false,
     val isWeatherLoading: Boolean = false,
     val isBulkCaring: Boolean = false,
+    val isClearing: Boolean = false,
     val error: String? = null,
     val bulkCareMessage: String? = null,
 )
@@ -104,6 +105,20 @@ class GardenDetailViewModel @Inject constructor(
                 else -> Unit
             }
             _uiState.value = _uiState.value.copy(isBulkCaring = false)
+        }
+    }
+
+    fun clearGarden() {
+        val gardenId = gardenId ?: return
+        if (_uiState.value.isClearing) return
+        _uiState.value = _uiState.value.copy(isClearing = true)
+        viewModelScope.launch {
+            val r = repository.clearGarden(gardenId)
+            _uiState.value = _uiState.value.copy(
+                isClearing = false,
+                bulkCareMessage = "Garden cleared".takeIf { r is NetworkResult.Success },
+                error = (r as? NetworkResult.Error)?.let { "Couldn't clear the garden: ${it.message}" },
+            )
         }
     }
 
