@@ -60,7 +60,11 @@ class C20BedGridTest : ComposeE2eTest() {
         type("Sand", "30", substring = false)
         tap("Save", substring = false)
 
-        // Saved → bed detail. Resolve id via API.
+        // Saved → bed detail. Wait for it: the tap returns while the save is still in
+        // flight, so asking the API straight away can miss the new bed.
+        waitForSavedNavigation(successText = "Tap empty cell", formTitle = "New Bed")
+
+        // Resolve id via API.
         val beds = E2e.getArray("/api/beds?garden_id=${E2e.gardenId}")
         for (i in 0 until beds.length()) {
             val b = beds.getJSONObject(i)
