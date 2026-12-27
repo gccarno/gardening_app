@@ -6,7 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -115,7 +118,11 @@ class MainActivity : ComponentActivity() {
                         Box(modifier = Modifier.fillMaxSize()) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 OfflineBanner(isOffline = !isOnline)
-                                GardenNavGraph()
+                                // The banner takes the status bar's space, so the screen below must not.
+                                Box(
+                                    if (isOnline) Modifier
+                                    else Modifier.consumeWindowInsets(WindowInsets.statusBars),
+                                ) { GardenNavGraph() }
                             }
                             SnackbarHost(
                                 hostState = snackbarHostState,

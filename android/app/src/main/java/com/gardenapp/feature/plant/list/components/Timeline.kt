@@ -11,27 +11,38 @@ sealed interface TimelineRow {
     data class PlantLine(val plant: Plant) : TimelineRow
 }
 
+/** Plants that share a bed, or have none. [heading] is unique within a list. */
+data class BedGroup(val heading: String, val plants: List<Plant>)
+
 /**
- * Plants under the bed they grow in, earliest planted first; those without a bed come last.
+ * Plants under the bed they grow in, kept in the order given; those without a bed come last.
  * A plant in two beds is listed under both. Bed names can repeat between gardens, so with
  * several gardens the heading names the garden too.
  */
-fun timelineRows(plants: List<Plant>, gardens: List<Garden>): List<TimelineRow> {
+fun groupByBed(plants: List<Plant>, gardens: List<Garden>): List<BedGroup> {
     val gardenNames = gardens.associate { it.id to it.name }
-    val (inBeds, loose) = plants.sortedBy { it.plantedDate }.partition { it.bedNames.isNotEmpty() }
+    val (inBeds, loose) = plants.partition { it.bedNames.isNotEmpty() }
     val beds = inBeds
-        .flatMap { plant -> plant.bedNames.distinct().map { bed -> (bed to plant.gardenId) to plant } }
-        .groupBy({ it.first }, { it.second })
-        .map { (key, group) ->
-            val (bed, gardenId) = key
-            val garden = gardenNames[gardenId]?.takeIf { gardens.size > 1 }
-            listOfNotNull(bed, garden).joinToString(" · ") to group
+        .flatMap { plant ->
+            val garden = gardenNames[plant.gardenId]?.takeIf { gardens.size > 1 }
+            plant.bedNames.distinct().map { bed -> listOfNotNull(bed, garden).joinToString(" · ") to plant }
         }
-        .sortedBy { it.first }
-    val groups = if (loose.isEmpty()) beds else beds + ("Not in a bed" to loose)
-    return groups.flatMap { (heading, group) ->
-        listOf(TimelineRow.Heading(heading)) + group.map { TimelineRow.PlantLine(it) }
+        .groupBy({ it.first }, { it.second })
+        .map { (heading, group) -> BedGroup(heading, group) }
+        .sortedBy { it.heading }
+    return if (loose.isEmpty()) beds else beds + BedGroup("Not in a bed", loose)
+}
+
+/** The timeline's lines: each bed with its plants, earliest planted first. */
+fun timelineRows(plants: List<Plant>, gardens: List<Garden>): List<TimelineRow> =
+    groupByBed(plants.sortedBy { it.plantedDate }, gardens).flatMap { group ->
+        listOf(TimelineRow.Heading(group.heading)) + group.plants.map { TimelineRow.PlantLine(it) }
     }
+
+/** Whether every word of [query] appears in the plant's name, type or beds. */
+fun Plant.matches(query: String): Boolean {
+    val text = (listOfNotNull(name, type) + bedNames).joinToString(" ")
+    return query.trim().split(Regex("\\s+")).all { text.contains(it, ignoreCase = true) }
 }
 
 /** Garden frost dates come as "2026-04-20" or "04-20"; only the day matters, it recurs every year. */
