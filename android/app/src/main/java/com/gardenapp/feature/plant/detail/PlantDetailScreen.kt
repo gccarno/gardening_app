@@ -84,7 +84,10 @@ fun PlantDetailScreen(
                                 onSetStatus = viewModel::setStatus,
                             )
                             1 -> OverviewTab(plant = plant)
-                            2 -> CalendarTab(plant = plant)
+                            2 -> CalendarTab(
+                                plant = plant,
+                                garden = uiState.gardens.find { it.id == plant.gardenId },
+                            )
                             3 -> HowToGrowTab(plant = plant)
                             4 -> CompanionsTab(plant = plant)
                             5 -> SoilTab(plant = plant)
