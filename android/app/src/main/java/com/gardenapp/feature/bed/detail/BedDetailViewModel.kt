@@ -304,7 +304,7 @@ class BedDetailViewModel @Inject constructor(
     }
 
     /**
-     * Checks crop rotation for the candidate before placing. On a conflict the user
+     * Checks crop rotation and poor neighbors for the candidate before placing. On a conflict the user
      * gets a confirm step (matching the web's pre-placement warning); otherwise the
      * plant goes straight in.
      */

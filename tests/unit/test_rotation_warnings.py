@@ -1,4 +1,6 @@
-"""Crop rotation warnings: botanical family conflicts within a bed."""
+"""Crop rotation and poor-neighbor warnings within a bed."""
+import json
+
 import pytest
 
 from apps.backend.app.db.models import Plant, BedPlant, PlantLibrary
@@ -51,3 +53,31 @@ def test_empty_bed_no_families(client, bed):
     data = r.json()
     assert data['families_in_bed'] == []
     assert data['conflict'] is False
+
+
+def _check(client, db, bed, name, bad=(), family=None):
+    entry = PlantLibrary(name=name, family=family, bad_neighbors=json.dumps(list(bad)))
+    db.add(entry)
+    db.flush()
+    return client.get(f'/api/beds/{bed.id}/rotation-warnings?library_id={entry.id}').json()
+
+
+def test_poor_neighbor_named_by_the_new_plant(client, db, bed, solanaceae_in_bed):
+    data = _check(client, db, bed, 'Corn', bad=['Tomato', 'Celery'])
+    assert data['conflict'] is True
+    assert data['bad_neighbors'] == ['Tomato']
+    assert data['warning'] == 'Poor neighbors: Corn grows badly next to Tomato, already in this bed.'
+
+
+def test_poor_neighbor_named_by_the_plant_already_there(client, db, bed, solanaceae_in_bed):
+    solanaceae_in_bed.bad_neighbors = json.dumps(['Brassicas', 'Potato', 'Fennel (nearby)'])
+    assert _check(client, db, bed, 'Kale', family='Brassicaceae')['bad_neighbors'] == ['Tomato']
+    assert _check(client, db, bed, 'Red Potatoes')['bad_neighbors'] == ['Tomato']
+    assert _check(client, db, bed, 'Fennel')['bad_neighbors'] == ['Tomato']
+    assert _check(client, db, bed, 'Sweet Potato')['conflict'] is False
+    assert _check(client, db, bed, 'Potato Bean')['conflict'] is False
+
+
+def test_both_warnings_together(client, db, bed, solanaceae_in_bed):
+    data = _check(client, db, bed, 'Pepper', bad=['Tomato'], family='Solanaceae')
+    assert data['warning'].startswith('Crop rotation: Solanaceae already growing in this bed. Poor neighbors: ')

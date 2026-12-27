@@ -1,8 +1,10 @@
 """
 Bed and BedPlant API routes.
 """
+import json
 import logging
 import os
+import re
 import time
 from datetime import date, timedelta
 from typing import Optional
@@ -598,6 +600,28 @@ def api_beds_list(garden_id: Optional[int] = None,
     return [_serialize_bed(b) for b in beds]
 
 
+def _is_named_in(neighbors: Optional[str], name: str, family: Optional[str]) -> bool:
+    """Whether a library entry's neighbor list (JSON) covers this plant. 'Tomato' covers
+    'Cherry Tomato', and 'Brassicas' covers the whole cabbage family."""
+    try:
+        listed = json.loads(neighbors or '[]')
+    except ValueError:
+        return False
+    # 'Tomato (Roma)' and 'Tomato, Roma' are both tomatoes
+    name = re.split(r'[(,]', name)[0].strip().lower()
+    for entry in listed if isinstance(listed, list) else []:
+        term = str(entry).split('(')[0].strip().lower()
+        if not term:
+            continue
+        if term.startswith('brassica') and family and family.lower() == 'brassicaceae':
+            return True
+        if term == 'potato' and name.startswith('sweet potato'):
+            continue   # no relation
+        if re.search(rf'\b{re.escape(term)}(e?s)?$', name):
+            return True
+    return False
+
+
 @router.get('/beds/{bed_id}/rotation-warnings')
 def api_bed_rotation_warnings(bed_id: int, library_id: Optional[int] = None,
                               user: User = Depends(get_current_user),
@@ -605,7 +629,7 @@ def api_bed_rotation_warnings(bed_id: int, library_id: Optional[int] = None,
     """
     Returns botanical families currently growing in this bed.
     If library_id is given, also flags whether the candidate plant shares a family
-    with any existing bed plant.
+    with any existing bed plant, or grows badly next to one.
     """
     bed = require_resource(db, user, GardenBed, bed_id, 'viewer')
     bed_plants = (db.query(BedPlant)
@@ -623,23 +647,34 @@ def api_bed_rotation_warnings(bed_id: int, library_id: Optional[int] = None,
             seen.add(fam)
             families_in_bed.append({'family': fam, 'plant_name': bp.plant.name})
 
-    conflict = False
+    warnings: list[str] = []
+    bad_neighbors: list[str] = []
     candidate_family = None
     if library_id:
         candidate = db.get(PlantLibrary, library_id)
         if candidate and candidate.family:
             candidate_family = candidate.family
-            conflict = candidate.family in seen
+            if candidate_family in seen:
+                warnings.append(f'Crop rotation: {candidate_family} already growing in this bed.')
+        if candidate:
+            for plant in {bp.plant for bp in bed.bed_plants if bp.plant}:
+                lib = plant.library_entry
+                # Either plant's list may be the one that names the other.
+                if (_is_named_in(candidate.bad_neighbors, plant.name, lib.family if lib else None)
+                        or (lib and _is_named_in(lib.bad_neighbors, candidate.name, candidate.family))):
+                    bad_neighbors.append(plant.name)
+            bad_neighbors = sorted(set(bad_neighbors))
+            if bad_neighbors:
+                warnings.append(f'Poor neighbors: {candidate.name} grows badly next to '
+                                f'{", ".join(bad_neighbors)}, already in this bed.')
 
     return {
         'bed_id': bed_id,
         'families_in_bed': families_in_bed,
         'candidate_family': candidate_family,
-        'conflict': conflict,
-        'warning': (
-            f'Crop rotation: {candidate_family} already growing in this bed.'
-            if conflict else None
-        ),
+        'bad_neighbors': bad_neighbors,
+        'conflict': bool(warnings),
+        'warning': ' '.join(warnings) or None,
     }
 
 

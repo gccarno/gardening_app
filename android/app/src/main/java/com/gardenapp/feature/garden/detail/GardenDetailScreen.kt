@@ -37,12 +37,21 @@ fun GardenDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var confirmClear by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.error) {
         uiState.error?.let { snackbarHostState.showSnackbar(it); viewModel.dismissError() }
     }
     LaunchedEffect(uiState.bulkCareMessage) {
         uiState.bulkCareMessage?.let { snackbarHostState.showSnackbar(it); viewModel.dismissBulkCareMessage() }
+    }
+
+    if (confirmClear) {
+        ClearGardenDialog(
+            gardenName = uiState.garden?.name.orEmpty(),
+            onConfirm = { confirmClear = false; viewModel.clearGarden() },
+            onDismiss = { confirmClear = false },
+        )
     }
 
     Scaffold(
@@ -163,6 +172,15 @@ fun GardenDetailScreen(
                                 }
                             }
                         }
+
+                        OutlinedButton(
+                            onClick = { confirmClear = true },
+                            enabled = !uiState.isClearing,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (uiState.isClearing) "Clearing…" else "Clear garden for next season") }
 
                         Spacer(Modifier.height(16.dp))
                     }

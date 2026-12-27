@@ -53,6 +53,10 @@ interface ApiService {
     @POST("gardens/{id}/fetch-weather")
     suspend fun fetchWeatherHistory(@Path("id") id: Int): JsonElement
 
+    /** Ends the season: empties the beds and planner map, keeping the plants as harvested. */
+    @POST("gardens/{id}/clear")
+    suspend fun clearGarden(@Path("id") id: Int): JsonElement
+
     @POST("gardens/{id}/bulk-care")
     suspend fun bulkCare(
         @Path("id") id: Int,

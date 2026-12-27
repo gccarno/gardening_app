@@ -76,11 +76,11 @@ fun BedDetailScreen(
         )
     }
 
-    // Crop-rotation conflict for the plant being placed
+    // Crop-rotation or poor-neighbor conflict for the plant being placed
     uiState.pendingPlacement?.let { entry ->
         AlertDialog(
             onDismissRequest = viewModel::dismissPlacement,
-            title = { Text("Crop rotation warning") },
+            title = { Text("Check before planting") },
             text = { Text(uiState.placementWarning ?: "This family already grows in this bed.") },
             confirmButton = {
                 TextButton(onClick = viewModel::confirmPlacement) { Text("Plant anyway") }
