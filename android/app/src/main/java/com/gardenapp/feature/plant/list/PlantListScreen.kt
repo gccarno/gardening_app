@@ -21,6 +21,7 @@ import com.gardenapp.core.ui.components.SkeletonList
 import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.SyncChange
+import com.gardenapp.feature.plant.list.components.FROST_SEASON_COLOR
 import com.gardenapp.feature.plant.list.components.GanttChart
 import java.time.LocalDate
 
@@ -189,14 +190,18 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GanttTab(plants: List<Plant>, gardens: List<Garden>) {
     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         // Legend
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
             LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF5722), label = "Today")
             if (gardens.any { it.lastFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFF2196F3), label = "Last frost")
             if (gardens.any { it.firstFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF9800), label = "First frost")
+            if (gardens.any { it.lastFrostDate != null && it.firstFrostDate != null }) {
+                LegendDot(color = FROST_SEASON_COLOR, label = "Frost season")
+            }
         }
         if (plants.none { it.plantedDate != null }) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

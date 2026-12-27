@@ -130,7 +130,7 @@ class TapAndScrollTest {
     }
 
     @Test
-    fun timelineScrollsToTheLastPlantAndOpensAtToday() {
+    fun timelineScrollsToTheLastPlantAndOpensCentredOnToday() {
         val today = LocalDate.now()
         rule.setContent {
             GanttChart(
@@ -145,8 +145,8 @@ class TapAndScrollTest {
         val months = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
             .onFirst().fetchSemanticsNode()
         val left = months.config[SemanticsProperties.HorizontalScrollAxisRange].value()
-        val weeks = ChronoUnit.WEEKS.between(LocalDate.of(today.year, 1, 1), today)
-        val todayX = with(rule.density) { (weeks * 28).toInt().dp.toPx() }
-        assertTrue("today at $todayX, view starts at $left", todayX in left..(left + months.size.width))
+        val start = today.minusMonths(12).withDayOfMonth(1)
+        val todayX = with(rule.density) { (ChronoUnit.DAYS.between(start, today) * 4).toInt().dp.toPx() }
+        assertEquals("today is in the middle", todayX, left + months.size.width / 2f, 3f)
     }
 }
