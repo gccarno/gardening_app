@@ -30,9 +30,19 @@ fun ClearGardenDialog(
                 Column(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 ) {
+                    // First, so a long list can't push it out of sight
                     Text(
-                        "Tick the plants to keep. The ones that usually come back each year are ticked already.",
+                        "Plants you don't tick come out of the beds and off the planner map, and are " +
+                            "marked harvested. Their unfinished tasks, bed care details and health " +
+                            "notes are deleted.",
                     )
+                    Text(
+                        "Keep these plants",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                    Text("Ones that usually come back each year are ticked already.")
                     plants.forEach { plant ->
                         CheckRow(
                             text = if (plant.count > 1) "${plant.name} (${plant.count})" else plant.name,
@@ -41,9 +51,7 @@ fun ClearGardenDialog(
                         )
                     }
                     Text(
-                        "The rest come out of the beds and off the planner map, and are marked harvested. " +
-                            "Their unfinished tasks, bed care details and health notes are deleted.\n\n" +
-                            "Your beds, journal, seed trays and compost stay, and so do planned plants " +
+                        "Your beds, journal, seed trays and compost stay, and so do planned plants " +
                             "that aren't in a bed or on the map.",
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
