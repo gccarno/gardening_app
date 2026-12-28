@@ -48,6 +48,16 @@ def test_status_change_sets_planted_date(client, db, garden):
     assert data['planted_date'] == date.today().isoformat()
 
 
+def test_status_sent_late_keeps_the_day_it_was_changed(client, db, garden):
+    p = Plant(name='Bean', garden_id=garden.id, status='planning')
+    db.add(p)
+    db.flush()
+    url = f'/api/plants/{p.id}/status'
+    assert client.post(url, json={'status': 'growing', 'date': 'soon'}).status_code == 400
+    data = client.post(url, json={'status': 'growing', 'date': '2026-05-01'}).json()
+    assert (data['status'], data['planted_date']) == ('growing', '2026-05-01')
+
+
 def test_bulk_status_rejects_invalid(client):
     r = client.post('/api/plants/bulk-status', json={'ids': [], 'status': 'dead'})
     assert r.status_code == 400

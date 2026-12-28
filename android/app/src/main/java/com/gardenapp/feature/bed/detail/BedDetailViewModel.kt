@@ -181,10 +181,15 @@ class BedDetailViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         bed = _uiState.value.bed?.copy(lastWatered = today),
                         isWatering = false,
-                        message = if (r.data == null) "Already watered today" else "Bed watered",
+                        message = when {
+                            r.data == null -> "Already watered today"
+                            r.data.queued -> "Bed watered. Sending when there's signal"
+                            else -> "Bed watered"
+                        },
                         wateringUndo = r.data,
                     )
-                    persistGrid(_uiState.value.placed)
+                    // The cache only holds what the server has accepted.
+                    if (r.data?.queued != true) persistGrid(_uiState.value.placed)
                 }
                 is NetworkResult.Error -> _uiState.value = _uiState.value.copy(
                     isWatering = false,

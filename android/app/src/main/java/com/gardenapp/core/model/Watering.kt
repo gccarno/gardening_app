@@ -2,6 +2,7 @@ package com.gardenapp.core.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class WaterBedResponse(val undo: WateringUndo? = null)
@@ -11,7 +12,9 @@ data class WaterBedResponse(val undo: WateringUndo? = null)
 data class WateringUndo(
     val date: String,
     @SerialName("event_id") val eventId: Int? = null,
-    val plants: List<WateredPlant>,
+    val plants: List<WateredPlant> = emptyList(),
+    /** Not sent yet, so undoing it only means not sending it. */
+    @Transient val queued: Boolean = false,
 )
 
 @Serializable

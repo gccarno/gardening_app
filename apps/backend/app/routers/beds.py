@@ -20,7 +20,7 @@ from ..db.session import get_db
 from ..services.auth import (
     get_current_user, member_garden_ids, require_garden, require_resource,
 )
-from ..services.helpers import get_or_404, is_kind_of, record_watering_event
+from ..services.helpers import get_or_404, is_kind_of, parse_date, record_watering_event
 from ..services.storage import delete_static, save_static
 from sqlalchemy import or_
 
@@ -200,28 +200,30 @@ def api_water_bed(bed_id: int, body: WaterBedBody,
                   user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
     """Mark every plant in the bed as watered. Logs one watering for the bed, not one
-    per plant, and none when the whole bed was already marked for that day. `undo` is the
-    body to send to /water/undo; it is null when nothing changed."""
+    per plant, and none when that day is already logged. The app may send this days late or
+    twice, so a newer date is never replaced. `undo` is the body to send to /water/undo; it
+    is null when nothing changed."""
     bed = require_resource(db, user, GardenBed, bed_id, 'editor')
-    try:
-        day = date.fromisoformat(body.date)
-    except ValueError:
-        raise HTTPException(status_code=400, detail='date must be YYYY-MM-DD')
+    day = parse_date(body.date)
     # A user east of UTC can be a day ahead of the server.
     if day > date.today() + timedelta(days=1):
         raise HTTPException(status_code=400, detail='date cannot be in the future')
     if not bed.bed_plants:
         raise HTTPException(status_code=400, detail='This bed has no plants to water')
-    if all(bp.last_watered == day for bp in bed.bed_plants):
+    logged = db.query(WateringEvent).filter(
+        WateringEvent.bed_id == bed_id, WateringEvent.event_date == day,
+        WateringEvent.source != 'rain').first() is not None
+    if (all(bp.last_watered == day for bp in bed.bed_plants)
+            or logged and all(bp.last_watered and bp.last_watered >= day for bp in bed.bed_plants)):
         return {'ok': True, 'last_watered': day.isoformat(), 'undo': None}
     before = [{'id': bp.id, 'last_watered': bp.last_watered,
                'plant_last_watered': bp.plant.last_watered if bp.plant else None}
               for bp in bed.bed_plants]
-    event = record_watering_event(db, bed.garden_id, bed_id, None, 'user')
+    event = None if logged else record_watering_event(db, bed.garden_id, bed_id, None, 'user', day)
     for bp in bed.bed_plants:
-        bp.last_watered = day
-        if bp.plant:
-            bp.plant.last_watered = day
+        for row in filter(None, (bp, bp.plant)):
+            if row.last_watered is None or row.last_watered < day:
+                row.last_watered = day
     db.commit()
     return {'ok': True, 'last_watered': day.isoformat(),
             'undo': {'date': day, 'event_id': event.id if event else None, 'plants': before}}
@@ -481,7 +483,8 @@ def api_bedplants_bulk_care(body: dict,
             if 'plant_notes'     in body: bp.plant.notes           = body['plant_notes'] or None
         if body.get('last_watered'):
             garden_id = bp.bed.garden_id if bp.bed else None
-            record_watering_event(db, garden_id, bp.bed_id, body.get('watering_amount') or None, 'user')
+            record_watering_event(db, garden_id, bp.bed_id, body.get('watering_amount') or None, 'user',
+                                  bp.last_watered)
         updated += 1
     db.commit()
     return {'ok': True, 'updated': updated}
@@ -535,7 +538,7 @@ def api_bedplant_care(bp_id: int, body: dict,
     if 'stage' in body: bp.stage = body['stage'] or None
     if body.get('last_watered'):
         garden_id = bp.bed.garden_id if bp.bed else None
-        record_watering_event(db, garden_id, bp.bed_id, None, 'user')
+        record_watering_event(db, garden_id, bp.bed_id, None, 'user', bp.last_watered)
     db.commit()
     return {'ok': True}
 

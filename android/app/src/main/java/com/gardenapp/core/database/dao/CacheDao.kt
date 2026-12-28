@@ -13,6 +13,9 @@ interface CacheDao {
     @Query("SELECT * FROM dashboard_cache WHERE garden_id = :gardenId")
     suspend fun getDashboard(gardenId: Int): DashboardCacheEntity?
 
+    @Query("SELECT * FROM dashboard_cache")
+    suspend fun getDashboards(): List<DashboardCacheEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDashboard(cache: DashboardCacheEntity)
 

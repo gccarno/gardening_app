@@ -100,7 +100,7 @@ class PlantDetailViewModelTest {
     @Test
     fun `changing status bypasses the TTL so the edit is never hidden`() = runTest(dispatcher) {
         coEvery { repository.setStatus(4, "harvested") } returns
-            NetworkResult.Success(Plant(id = 4, name = "Tomato"))
+            NetworkResult.Success(Unit)
 
         val vm = viewModel()
         advanceUntilIdle()

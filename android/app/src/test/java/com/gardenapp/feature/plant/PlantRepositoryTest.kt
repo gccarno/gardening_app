@@ -4,6 +4,7 @@ import com.gardenapp.core.database.dao.CacheDao
 import com.gardenapp.core.database.dao.PlantDao
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.network.ApiService
+import com.gardenapp.core.offline.Outbox
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.slot
@@ -21,6 +22,7 @@ class PlantRepositoryTest {
         mockk<PlantDao>(relaxed = true),
         mockk<CacheDao>(relaxed = true),
         Json,
+        mockk<Outbox>(relaxed = true),
     )
 
     /** The server clears any date sent as null, and the edit form has no harvest field. */

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -28,6 +29,7 @@ import com.gardenapp.core.dataStore
 import com.gardenapp.core.network.AuthConfig
 import com.gardenapp.core.network.ServerConfig
 import com.gardenapp.core.notifications.InAppNotifier
+import com.gardenapp.core.offline.Outbox
 import com.gardenapp.core.ui.components.OfflineBanner
 import com.gardenapp.core.ui.theme.GardenAppTheme
 import com.gardenapp.core.util.NetworkMonitor
@@ -46,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var networkMonitor: NetworkMonitor
     @Inject lateinit var inAppNotifier: InAppNotifier
+    @Inject lateinit var outbox: Outbox
 
     override fun onStart() {
         super.onStart()
@@ -87,6 +90,11 @@ class MainActivity : ComponentActivity() {
             }
 
             val isOnline by networkMonitor.isOnline.collectAsState(initial = true)
+            val waiting by outbox.waiting.collectAsState(initial = emptyList())
+            // OutboxWorker does this too, but can take a while to start.
+            LaunchedEffect(authToken, isOnline) {
+                if (authToken != null && isOnline) outbox.flush()
+            }
 
             GardenAppTheme {
                 when {
@@ -115,12 +123,22 @@ class MainActivity : ComponentActivity() {
                                     "${event.title}: ${event.message}")
                             }
                         }
+                        LaunchedEffect(Unit) {
+                            outbox.rejected.collect { changes ->
+                                val change = changes.firstOrNull() ?: return@collect
+                                snackbarHostState.showSnackbar(
+                                    "Couldn't save \"${change.label}\": ${change.error}",
+                                    duration = SnackbarDuration.Long,
+                                )
+                                outbox.dismissRejected(change)
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                OfflineBanner(isOffline = !isOnline)
+                                OfflineBanner(isOffline = !isOnline, waiting = waiting.size)
                                 // The banner takes the status bar's space, so the screen below must not.
                                 Box(
-                                    if (isOnline) Modifier
+                                    if (isOnline && waiting.isEmpty()) Modifier
                                     else Modifier.consumeWindowInsets(WindowInsets.statusBars),
                                 ) { GardenNavGraph() }
                             }

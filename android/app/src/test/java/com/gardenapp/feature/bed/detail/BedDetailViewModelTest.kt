@@ -303,6 +303,20 @@ class BedDetailViewModelTest {
     }
 
     @Test
+    fun `a watering kept for later shows, but isn't cached as saved`() = runTest(dispatcher) {
+        coEvery { repository.waterBed(any(), any()) } returns
+            NetworkResult.Success(WateringUndo("2026-12-26", queued = true))
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.waterBed()
+        advanceUntilIdle()
+
+        assertEquals(DateUtil.formatDate(LocalDate.now()), vm.uiState.value.bed?.lastWatered)
+        assertEquals("Bed watered. Sending when there's signal", vm.uiState.value.message)
+        coVerify(exactly = 0) { repository.cacheBedGrid(any(), any()) }
+    }
+
+    @Test
     fun `a watering that fails is reported and not shown as done`() = runTest(dispatcher) {
         coEvery { repository.waterBed(any(), any()) } returns NetworkResult.Error("offline")
         val vm = viewModel()

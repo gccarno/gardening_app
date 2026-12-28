@@ -24,6 +24,7 @@ class CacheCleaner @Inject constructor(
         db.plantDao().deleteAll()
         db.taskDao().deleteAll()
         db.weatherDao().deleteAll()
+        db.pendingChangeDao().deleteAll()   // Settings warns first
         db.cacheDao().apply {
             clearDashboard()
             clearBedGrid()

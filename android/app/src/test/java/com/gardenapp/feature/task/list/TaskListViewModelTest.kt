@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -40,26 +41,33 @@ class TaskListViewModelTest {
 
     @Test
     fun `a double tap completes once, and reopening withdraws the undo`() = runTest(dispatcher) {
-        coEvery { repository.completeTask(1) } returnsMany listOf(
-            NetworkResult.Success(weed.copy(completed = true)), NetworkResult.Success(weed))
+        val tasks = MutableStateFlow(listOf(weed))
+        every { repository.tasks } returns tasks
+        coEvery { repository.setCompleted(any(), any()) } answers {
+            val saved = firstArg<Task>().copy(completed = secondArg())
+            tasks.value = listOf(saved)
+            NetworkResult.Success(saved)
+        }
         val vm = TaskListViewModel(repository)
+        advanceUntilIdle()
 
         vm.toggleComplete(1)
         vm.toggleComplete(1)
         advanceUntilIdle()
-        coVerify(exactly = 1) { repository.completeTask(1) }
+        coVerify(exactly = 1) { repository.setCompleted(weed, true) }
         assertEquals("Weed", vm.uiState.value.justCompleted?.title)
 
         vm.toggleComplete(1)
         advanceUntilIdle()
-        coVerify(exactly = 2) { repository.completeTask(1) }
+        coVerify(exactly = 1) { repository.setCompleted(weed.copy(completed = true), false) }
         assertNull(vm.uiState.value.justCompleted)
     }
 
     @Test
     fun `a failure is reported and the task can be tried again`() = runTest(dispatcher) {
-        coEvery { repository.completeTask(1) } returns NetworkResult.Error("offline")
+        coEvery { repository.setCompleted(any(), any()) } returns NetworkResult.Error("offline")
         val vm = TaskListViewModel(repository)
+        advanceUntilIdle()
         vm.toggleComplete(1)
         advanceUntilIdle()
         assertEquals("offline", vm.uiState.value.error)

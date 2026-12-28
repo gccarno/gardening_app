@@ -21,8 +21,12 @@ import com.gardenapp.core.model.WateringUndo
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.network.toNetworkError
+import com.gardenapp.core.offline.Outbox
+import com.gardenapp.core.offline.wateringChange
+import com.gardenapp.core.offline.with
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -36,6 +40,7 @@ class BedRepository @Inject constructor(
     private val bedDao: BedDao,
     private val cacheDao: CacheDao,
     private val json: Json,
+    private val outbox: Outbox,
 ) {
     val beds: Flow<List<Bed>> = bedDao.getAllBeds().map { list -> list.map { it.toBed() } }
 
@@ -106,12 +111,13 @@ class BedRepository @Inject constructor(
 
     /** Local only, so the grid can be on screen before the network is touched. */
     suspend fun cachedBedGrid(bedId: Int): Cached<BedGridResponse>? =
-        cacheDao.getBedGrid(bedId)?.let { row ->
-            Cached(
-                withContext(Dispatchers.Default) { json.decodeFromString(row.data) },
-                row.fetchedAt,
-            )
-        }
+        cacheDao.getBedGrid(bedId)?.let { decode(it) }
+
+    private suspend fun decode(row: BedGridCacheEntity) = Cached(
+        withContext(Dispatchers.Default) { json.decodeFromString<BedGridResponse>(row.data) }
+            .with(outbox.waiting.first()),
+        row.fetchedAt,
+    )
 
     suspend fun refreshBedGrid(
         bedId: Int,
@@ -120,17 +126,13 @@ class BedRepository @Inject constructor(
         val row = cacheDao.getBedGrid(bedId)
         if (!force && row != null && !row.isStale(GRID_TTL_MS)) {
             Log.d(TAG, "refreshBedGrid bedId=$bedId served from cache")
-            NetworkResult.Success(
-                Cached(
-                    withContext(Dispatchers.Default) { json.decodeFromString(row.data) },
-                    row.fetchedAt,
-                )
-            )
+            NetworkResult.Success(decode(row))
         } else {
             Log.d(TAG, "refreshBedGrid bedId=$bedId")
             val result = api.getBedGrid(bedId)
             Log.d(TAG, "refreshBedGrid ok bed='${result.bed.name}' placed=${result.placed.size}")
-            NetworkResult.Success(Cached(result, cacheBedGrid(bedId, result)))
+            val now = cacheBedGrid(bedId, result)
+            NetworkResult.Success(Cached(result.with(outbox.waiting.first()), now))
         }
     } catch (e: Exception) {
         Log.e(TAG, "refreshBedGrid error: ${e::class.simpleName}: ${e.message}")
@@ -188,19 +190,25 @@ class BedRepository @Inject constructor(
         NetworkResult.Error(e.message ?: "Load failed")
     }
 
-    /** Marks every plant in the bed as watered on [date]. Null when it already was. */
-    suspend fun waterBed(bedId: Int, date: String): NetworkResult<WateringUndo?> = try {
-        val undo = api.waterBed(bedId, mapOf("date" to date)).undo
-        cacheDao.deleteBedGrid(bedId)
-        NetworkResult.Success(undo)
-    } catch (e: Exception) {
-        e.toNetworkError(TAG)
+    /**
+     * Marks every plant in the bed as watered on [date]. Null when it already was.
+     * Without signal this is kept and sent later, and still succeeds.
+     */
+    suspend fun waterBed(bedId: Int, date: String): NetworkResult<WateringUndo?> {
+        val r = outbox.water(wateringChange(bedId, bedDao.getBed(bedId)?.name ?: "Bed", date))
+        if (r is NetworkResult.Success && r.data?.queued != true) cacheDao.deleteBedGrid(bedId)
+        return r
     }
 
     suspend fun undoWatering(bedId: Int, undo: WateringUndo): NetworkResult<Unit> = try {
-        api.undoWaterBed(bedId, undo)
-        cacheDao.deleteBedGrid(bedId)
-        NetworkResult.Success(Unit)
+        if (undo.queued) {
+            if (outbox.cancel(wateringChange(bedId, "", undo.date).key)) NetworkResult.Success(Unit)
+            else NetworkResult.Error("it has already been sent")
+        } else {
+            api.undoWaterBed(bedId, undo)
+            cacheDao.deleteBedGrid(bedId)
+            NetworkResult.Success(Unit)
+        }
     } catch (e: Exception) {
         e.toNetworkError(TAG)
     }

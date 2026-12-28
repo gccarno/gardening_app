@@ -617,7 +617,7 @@ def api_bulk_care(garden_id: int, body: dict,
             p.last_watered = care_date
             if watering_amount: p.watering_amount = watering_amount
         for bed_id in {bp.bed_id for bp in bps}:
-            record_watering_event(db, garden_id, bed_id, watering_amount, 'bulk')
+            record_watering_event(db, garden_id, bed_id, watering_amount, 'bulk', care_date)
     elif action == 'fertilize':
         fertilizer_type = body.get('fertilizer_type') or None
         fertilizer_npk  = body.get('fertilizer_npk') or None

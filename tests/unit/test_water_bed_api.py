@@ -95,3 +95,42 @@ def test_a_watered_bed_no_longer_needs_water(client, bed, plant_in_bed, monkeypa
     assert client.get(url).json()['beds'][0]['label'] in ('water_today', 'urgent')
     _water(client, bed)
     assert client.get(url).json()['beds'][0]['label'] == 'ok'
+
+
+def test_a_late_watering_is_logged_on_its_own_day_and_keeps_newer_dates(client, db, bed, plant_in_bed):
+    monday = TODAY - timedelta(days=3)
+    _water(client, bed)
+    # Sent twice: the first reply never reached the phone.
+    assert _water(client, bed, monday).json()['undo'] is not None
+    assert _water(client, bed, monday).json()['undo'] is None
+
+    assert bed.bed_plants[0].last_watered == plant_in_bed.last_watered == TODAY
+    assert sorted(e.event_date for e in db.query(WateringEvent)) == [monday, TODAY]
+
+
+def test_undoing_a_late_watering_leaves_the_newer_one(client, db, bed, plant_in_bed):
+    _water(client, bed)
+    undo = _water(client, bed, TODAY - timedelta(days=3)).json()['undo']
+    client.post(f'/api/beds/{bed.id}/water/undo', json=undo)
+    assert bed.bed_plants[0].last_watered == TODAY
+    assert [e.event_date for e in db.query(WateringEvent)] == [TODAY]
+
+
+def test_every_kind_of_watering_is_logged_on_the_date_given(client, db, garden, bed, plant_in_bed):
+    """The server's clock is UTC, so its own date is wrong for part of the day."""
+    day = TODAY - timedelta(days=1)
+    care = {'last_watered': day.isoformat()}
+    bp, plant = bed.bed_plants[0].id, plant_in_bed.id
+    for url, body in [
+        (f'/api/beds/{bed.id}/water', {'date': day.isoformat()}),
+        (f'/api/bedplants/{bp}/care', care),
+        ('/api/bedplants/bulk-care', {'ids': [bp], **care}),
+        (f'/api/plants/{plant}/care', care),
+        ('/api/plants/bulk-care', {'ids': [plant], **care}),
+        ('/api/plants/sync', {'changes': [
+            {'plant_id': plant, 'field': 'last_watered', 'proposed_value': day.isoformat()}]}),
+        (f'/api/gardens/{garden.id}/bulk-care', {'action': 'water', 'date': day.isoformat()}),
+    ]:
+        db.query(WateringEvent).delete()
+        assert client.post(url, json=body).status_code == 200, url
+        assert [e.event_date for e in db.query(WateringEvent)] == [day], url

@@ -30,6 +30,16 @@ def test_toggle_complete(client, upcoming_task):
     assert data['completed_date'] is None
 
 
+def test_setting_complete_twice_does_not_reopen(client, upcoming_task):
+    url = f'/api/tasks/{upcoming_task.id}/complete'
+    for day in ('2026-07-01', '2026-07-02'):
+        data = client.post(url, json={'completed': True, 'date': day}).json()
+        assert (data['completed'], data['completed_date']) == (True, '2026-07-01')
+    for _ in range(2):
+        data = client.post(url, json={'completed': False}).json()
+        assert (data['completed'], data['completed_date']) == (False, None)
+
+
 def test_filter_by_completed(client, upcoming_task):
     client.post(f'/api/tasks/{upcoming_task.id}/complete')
     assert client.get('/api/tasks?completed=false').json() == []

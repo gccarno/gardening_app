@@ -246,7 +246,10 @@ interface ApiService {
     ): Task
 
     @POST("tasks/{id}/complete")
-    suspend fun toggleTaskComplete(@Path("id") id: Int): Task
+    suspend fun setTaskComplete(
+        @Path("id") id: Int,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): Task
 
     @DELETE("tasks/{id}")
     suspend fun deleteTask(@Path("id") id: Int): JsonElement

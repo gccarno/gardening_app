@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gardenapp.core.database.GardenDatabase
 import com.gardenapp.core.database.MIGRATION_6_7
+import com.gardenapp.core.database.MIGRATION_7_8
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,6 +56,12 @@ class MigrationTest {
             assertEquals(20310L, it.getLong(2))
         }
         migrated.close()
+    }
+
+    @Test
+    fun migrate7To8_matchesRoomsExpectedSchema() {
+        helper.createDatabase(TEST_DB, 7).close()
+        helper.runMigrationsAndValidate(TEST_DB, 8, true, MIGRATION_7_8).close()
     }
 
     companion object {

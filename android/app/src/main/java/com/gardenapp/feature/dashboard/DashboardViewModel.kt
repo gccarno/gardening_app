@@ -7,6 +7,7 @@ import com.gardenapp.core.model.BedWatering
 import com.gardenapp.core.model.DashboardData
 import com.gardenapp.core.model.DashboardTask
 import com.gardenapp.core.model.Garden
+import com.gardenapp.core.model.Task
 import com.gardenapp.core.model.WateringStatus
 import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.ApiService
@@ -223,7 +224,11 @@ class DashboardViewModel @Inject constructor(
             val notice = when (r) {
                 is NetworkResult.Success -> Notice(
                     "${bed.bedName} watered",
-                    undo = r.data?.let { undo -> { reverse(gardenId) { bedRepository.undoWatering(bed.bedId, undo) } } },
+                    undo = r.data?.let { undo ->
+                        {
+                            reverse(gardenId, { it.withBed(bed) }) { bedRepository.undoWatering(bed.bedId, undo) }
+                        }
+                    },
                 )
                 is NetworkResult.Error -> Notice("Couldn't save that watering: ${r.message}")
                 else -> null
@@ -245,16 +250,18 @@ class DashboardViewModel @Inject constructor(
         val gardenId = _uiState.value.selectedGardenId ?: return
         _uiState.update { it.copy(busyTaskIds = it.busyTaskIds + task.id) }
         viewModelScope.launch {
-            val r = taskRepository.completeTask(task.id)
+            val full = Task(id = task.id, title = task.title)
+            val r = taskRepository.setCompleted(full, true)
             _uiState.update { state ->
                 state.copy(
                     notice = if (r is NetworkResult.Error) {
                         Notice("Couldn't complete that task: ${r.message}")
                     } else {
-                        // The server call is a toggle, so the same one reopens it.
-                        Notice("${task.title} done", undo = { reverse(gardenId) { taskRepository.completeTask(task.id) } })
+                        Notice("${task.title} done", undo = {
+                            reverse(gardenId, { it.withTask(task) }) { taskRepository.setCompleted(full, false) }
+                        })
                     },
-                    // Gone even if the refresh below fails: tapping it again would reopen it.
+                    // Gone even if the refresh below fails.
                     dashboard = if (r is NetworkResult.Error) state.dashboard else state.dashboard?.let { dash ->
                         dash.copy(upcomingTasks = dash.upcomingTasks.filter { it.id != task.id })
                     },
@@ -266,16 +273,30 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    private fun reverse(gardenId: Int, action: suspend () -> NetworkResult<*>) {
+    /** [restore] puts the item back on screen, for when the reload can't. */
+    private fun reverse(
+        gardenId: Int,
+        restore: (DashboardUiState) -> DashboardUiState,
+        action: suspend () -> NetworkResult<*>,
+    ) {
         viewModelScope.launch {
             val r = action()
             if (r is NetworkResult.Error) {
                 _uiState.update { it.copy(notice = Notice("Couldn't undo that: ${r.message}")) }
             } else {
+                _uiState.update { if (it.selectedGardenId == gardenId) restore(it) else it }
                 loadGarden(gardenId, force = true)
             }
         }
     }
+
+    private fun DashboardUiState.withBed(bed: BedWatering) =
+        copy(watering = watering?.let { w -> w.copy(beds = listOf(bed) + w.beds.filter { it.bedId != bed.bedId }) })
+
+    private fun DashboardUiState.withTask(task: DashboardTask) =
+        copy(dashboard = dashboard?.let { d ->
+            d.copy(upcomingTasks = listOf(task) + d.upcomingTasks.filter { it.id != task.id })
+        })
 
     fun dismissNotice(shown: Notice) {
         // Another one may have replaced it meanwhile.
