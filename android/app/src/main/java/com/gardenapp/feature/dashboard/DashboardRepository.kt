@@ -4,6 +4,7 @@ import com.gardenapp.core.database.dao.CacheDao
 import com.gardenapp.core.database.entities.Cached
 import com.gardenapp.core.database.entities.CacheMetaEntity
 import com.gardenapp.core.database.entities.DashboardCacheEntity
+import com.gardenapp.core.database.entities.WATERING_PREFIX
 import com.gardenapp.core.model.DashboardData
 import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.WateringStatus
@@ -79,12 +80,22 @@ class DashboardRepository @Inject constructor(
         e.toNetworkError("DashboardRepository")
     }
 
-    /** Null when it can't be loaded: "no beds need water" must never be a guess. */
-    suspend fun getWatering(gardenId: Int): WateringStatus? = try {
-        api.getBedWatering(gardenId).with(outbox.waiting.first())
-    } catch (e: Exception) {
-        e.toNetworkError("DashboardRepository")
-        null
+    /**
+     * Without signal, the last advice from today. Null when there is none: "no beds need
+     * water" must never be a guess.
+     */
+    suspend fun getWatering(gardenId: Int): WateringStatus? {
+        val key = "$WATERING_PREFIX$gardenId:${LocalDate.now()}"
+        val advice = try {
+            api.getBedWatering(gardenId).also {
+                cacheDao.deleteMetaByPrefix("$WATERING_PREFIX$gardenId:")   // drop yesterday's
+                cacheDao.upsertMeta(CacheMetaEntity(key, json.encodeToString(it)))
+            }
+        } catch (e: Exception) {
+            e.toNetworkError("DashboardRepository")
+            cacheDao.getMeta(key)?.let { json.decodeFromString<WateringStatus>(it.value) }
+        }
+        return advice?.with(outbox.waiting.first())
     }
 
     // ── Default garden ───────────────────────────────────────────────────────

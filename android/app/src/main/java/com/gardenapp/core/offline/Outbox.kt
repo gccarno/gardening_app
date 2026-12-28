@@ -5,6 +5,7 @@ import com.gardenapp.core.database.dao.PendingChangeDao
 import com.gardenapp.core.database.dao.PlantDao
 import com.gardenapp.core.database.dao.TaskDao
 import com.gardenapp.core.database.entities.PendingChangeEntity
+import com.gardenapp.core.database.entities.WATERING_PREFIX
 import com.gardenapp.core.database.entities.toEntity
 import com.gardenapp.core.model.BedGridResponse
 import com.gardenapp.core.model.DashboardData
@@ -140,9 +141,12 @@ class Outbox @Inject constructor(
                 val data = json.decodeFromString<PlantDetail>(it.data).with(sent)
                 cacheDao.upsertPlantDetail(it.copy(data = json.encodeToString(data)))
             }
-            change.isWatering -> cacheDao.getBedGrid(change.targetId)?.let {
-                val data = json.decodeFromString<BedGridResponse>(it.data).with(sent)
-                cacheDao.upsertBedGrid(it.copy(data = json.encodeToString(data)))
+            change.isWatering -> {
+                cacheDao.deleteMetaByPrefix(WATERING_PREFIX)   // written before this watering
+                cacheDao.getBedGrid(change.targetId)?.let {
+                    val data = json.decodeFromString<BedGridResponse>(it.data).with(sent)
+                    cacheDao.upsertBedGrid(it.copy(data = json.encodeToString(data)))
+                }
             }
         }
     }

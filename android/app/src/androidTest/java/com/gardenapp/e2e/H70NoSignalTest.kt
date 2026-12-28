@@ -4,6 +4,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.datastore.preferences.core.edit
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gardenapp.SERVER_URL_KEY
@@ -72,6 +73,7 @@ class H70NoSignalTest : ComposeE2eTest() {
         tapTag("water-bed")
         waitForText("Last watered: Today")
         waitForText("1 change waiting to send")
+        repeat(3) { Espresso.pressBack(); rule.waitForIdle() }   // the bed has no bottom tabs
         navTo("Tasks")
         rule.onNodeWithText(title).performTouchInput { swipeRight() }
         waitForTextGone(title)
