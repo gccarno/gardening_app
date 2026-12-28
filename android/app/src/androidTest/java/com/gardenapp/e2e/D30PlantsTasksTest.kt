@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -61,6 +62,30 @@ class D30PlantsTasksTest : ComposeE2eTest() {
         waitForText("No match in Planning")
         tapDescription("Clear search")
         waitForTextGone("No match in Planning")
+    }
+
+    @Test
+    fun t1c_deletePlant_fromTheRowMenu() {
+        val name = E2e.testName("Android Radish")
+        val id = E2e.post("/api/plants", mapOf("name" to name, "garden_id" to E2e.gardenId)).getInt("id")
+        navTo("Plants")
+        type("Search by name", name)
+        tapDescription("More options for $name")
+        tap("Delete plant", substring = false)
+        // Nothing goes until the dialog is answered.
+        waitForText("Remove plant?")
+        tap("Cancel", substring = false)
+        rule.onNodeWithContentDescription("More options for $name").assertIsDisplayed()
+
+        tapDescription("More options for $name")
+        tap("Delete plant", substring = false)
+        waitForText("Remove plant?")
+        tap("Delete", substring = false)
+        rule.waitUntil(loadTimeout) {
+            rule.onAllNodes(hasContentDescription("More options for $name")).fetchSemanticsNodes().isEmpty()
+        }
+        val plants = E2e.getArray("/api/plants")
+        assertTrue((0 until plants.length()).none { plants.getJSONObject(it).getInt("id") == id })
     }
 
     @Test

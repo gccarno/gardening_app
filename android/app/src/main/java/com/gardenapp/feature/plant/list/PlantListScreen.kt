@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
@@ -189,6 +190,7 @@ private fun PlantTabList(
 
 @Composable
 private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
+    var showMenu by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
 
     if (showConfirm) {
@@ -239,9 +241,17 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
                 plant.status?.let {
                     Badge(containerColor = statusContainerColor(it)) { Text(it) }
                 }
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = { showConfirm = true }) {
-                    Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Default.MoreVert, "More options for ${plant.name}")
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Delete plant", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { showMenu = false; showConfirm = true },
+                        )
+                    }
                 }
             }
         },
