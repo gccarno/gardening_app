@@ -2,6 +2,7 @@ package com.gardenapp.feature.task
 
 import com.gardenapp.core.database.dao.TaskDao
 import com.gardenapp.core.database.entities.PendingChangeEntity
+import com.gardenapp.core.database.entities.TaskEntity
 import com.gardenapp.core.model.Task
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
@@ -22,7 +23,8 @@ class TaskRepositoryTest {
 
     private val waiting = MutableStateFlow(emptyList<PendingChangeEntity>())
     private val api = mockk<ApiService>()
-    private val taskDao = mockk<TaskDao> { every { getAllTasks() } returns flowOf(emptyList()) }
+    private var stored = emptyList<TaskEntity>()
+    private val taskDao = mockk<TaskDao> { every { getAllTasks() } answers { flowOf(stored) } }
     private val outbox = mockk<Outbox> {
         every { waiting } returns this@TaskRepositoryTest.waiting
         coEvery { addTask(any()) } coAnswers {
@@ -39,7 +41,7 @@ class TaskRepositoryTest {
             true
         }
     }
-    private val repository = TaskRepository(api, taskDao, outbox)
+    private val repository by lazy { TaskRepository(api, taskDao, outbox) }
 
     private suspend fun shown() = repository.tasks.first()
 
@@ -60,5 +62,12 @@ class TaskRepositoryTest {
         assertEquals(emptyList<Task>(), shown())
         assertTrue("already gone", repository.setCompleted(task, true) is NetworkResult.Error)
         confirmVerified(api)   // none of it went out on its own
+    }
+
+    @Test
+    fun `an unsent task is listed by date among the others`() = runTest {
+        stored = listOf(TaskEntity(1, "Early", dueDate = "2026-06-01"), TaskEntity(2, "Late", dueDate = "2026-06-09"))
+        repository.createTask("Weed", null, null, "2026-06-05", null, null, null)
+        assertEquals(listOf("Early", "Weed", "Late"), shown().map { it.title })
     }
 }

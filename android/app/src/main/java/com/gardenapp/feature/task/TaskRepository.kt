@@ -32,7 +32,9 @@ class TaskRepository @Inject constructor(
 ) {
     val tasks: Flow<List<Task>> =
         taskDao.getAllTasks().combine(outbox.waiting) { list, changes -> 
-            list.map { it.toTask().with(changes) } + changes.newTasks()
+            // In date order, as the query has them.
+            (list.map { it.toTask().with(changes) } + changes.newTasks())
+                .sortedWith(compareBy(nullsFirst()) { it.dueDate })
         }
 
     suspend fun refresh(): NetworkResult<List<Task>> = try {

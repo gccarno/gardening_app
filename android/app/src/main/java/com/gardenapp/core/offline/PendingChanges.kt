@@ -158,7 +158,6 @@ private fun BedPlantDetail.with(fields: Map<String, String?>): BedPlantDetail {
     )
 }
 
-/** Tasks added without signal, for the end of a list from the server. */
 fun List<PendingChangeEntity>.newTasks() = filter { it.isNewTask }.map { it.newTask }
 
 fun DashboardData.with(changes: List<PendingChangeEntity>, gardenId: Int): DashboardData {
