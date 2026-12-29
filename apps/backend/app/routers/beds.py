@@ -195,6 +195,12 @@ class UndoWaterBody(BaseModel):
     plants: list[WateredPlant]
 
 
+def _watering_logged(db: Session, bed_id: int, day: date) -> bool:
+    return db.query(WateringEvent).filter(
+        WateringEvent.bed_id == bed_id, WateringEvent.event_date == day,
+        WateringEvent.source != 'rain').first() is not None
+
+
 @router.post('/beds/{bed_id}/water')
 def api_water_bed(bed_id: int, body: WaterBedBody,
                   user: User = Depends(get_current_user),
@@ -210,9 +216,7 @@ def api_water_bed(bed_id: int, body: WaterBedBody,
         raise HTTPException(status_code=400, detail='date cannot be in the future')
     if not bed.bed_plants:
         raise HTTPException(status_code=400, detail='This bed has no plants to water')
-    logged = db.query(WateringEvent).filter(
-        WateringEvent.bed_id == bed_id, WateringEvent.event_date == day,
-        WateringEvent.source != 'rain').first() is not None
+    logged = _watering_logged(db, bed_id, day)
     if (all(bp.last_watered == day for bp in bed.bed_plants)
             or logged and all(bp.last_watered and bp.last_watered >= day for bp in bed.bed_plants)):
         return {'ok': True, 'last_watered': day.isoformat(), 'undo': None}
@@ -284,6 +288,7 @@ def api_bed_grid(bed_id: int,
             'spacing_in':     entry.spacing_in if entry and entry.spacing_in else 12,
             'grid_x':         bp.grid_x,
             'grid_y':         bp.grid_y,
+            'care':           _care_details(bp),   # so the app can open it without signal
         })
     logger.info('[bed_grid] bed %d: %d placed in %.0fms', bed_id, len(placed), (time.monotonic() - t0) * 1000)
     last_watered = max((bp.last_watered for bp in bed.bed_plants if bp.last_watered), default=None)
@@ -490,11 +495,7 @@ def api_bedplants_bulk_care(body: dict,
     return {'ok': True, 'updated': updated}
 
 
-@router.get('/bedplants/{bp_id}')
-def api_bedplant_detail(bp_id: int,
-                        user: User = Depends(get_current_user),
-                        db: Session = Depends(get_db)):
-    bp    = require_resource(db, user, BedPlant, bp_id, 'viewer')
+def _care_details(bp: BedPlant) -> dict:
     entry = bp.plant.library_entry if bp.plant else None
     plant = bp.plant
     return {
@@ -518,6 +519,14 @@ def api_bedplant_detail(bp_id: int,
     }
 
 
+@router.get('/bedplants/{bp_id}')
+def api_bedplant_detail(bp_id: int,
+                        user: User = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    bp = require_resource(db, user, BedPlant, bp_id, 'viewer')
+    return _care_details(bp)
+
+
 @router.post('/bedplants/{bp_id}/care')
 def api_bedplant_care(bp_id: int, body: dict,
                       user: User = Depends(get_current_user),
@@ -527,7 +536,15 @@ def api_bedplant_care(bp_id: int, body: dict,
     def _d(val):
         return date.fromisoformat(val) if val else None
 
-    if 'last_watered'    in body: bp.last_watered    = _d(body['last_watered'])
+    if 'last_watered' in body:
+        day, current = _d(body['last_watered']), bp.last_watered
+        # The app may send this days late. A newer watering it hadn't seen stays.
+        if not ('last_watered_seen' in body and current
+                and current != _d(body['last_watered_seen'])
+                and (day is None or day < current)):
+            bp.last_watered = day
+        if day and not _watering_logged(db, bp.bed_id, day):
+            record_watering_event(db, bp.bed.garden_id if bp.bed else None, bp.bed_id, None, 'user', day)
     if 'last_fertilized' in body: bp.last_fertilized = _d(body['last_fertilized'])
     if 'last_harvest'    in body: bp.last_harvest    = _d(body['last_harvest'])
     if 'health_notes'    in body: bp.health_notes    = body['health_notes'] or None
@@ -536,9 +553,6 @@ def api_bedplant_care(bp_id: int, body: dict,
         if 'transplant_date' in body: bp.plant.transplant_date = _d(body['transplant_date'])
         if 'plant_notes'     in body: bp.plant.notes           = body['plant_notes'] or None
     if 'stage' in body: bp.stage = body['stage'] or None
-    if body.get('last_watered'):
-        garden_id = bp.bed.garden_id if bp.bed else None
-        record_watering_event(db, garden_id, bp.bed_id, None, 'user', bp.last_watered)
     db.commit()
     return {'ok': True}
 

@@ -15,6 +15,7 @@ from ..db.session import get_db
 from ..services.auth import (
     get_current_user, member_garden_ids, require_garden, require_resource,
 )
+from ..services.client_key import commit_new, find_or_new
 from ..services.helpers import get_or_404
 
 router = APIRouter(prefix='/api', tags=['tasks'])
@@ -54,17 +55,19 @@ def create_task(body: dict,
     if body.get('garden_id'):
         require_garden(db, user, int(body['garden_id']), 'editor')
     due = body.get('due_date')
-    task = Task(
-        title=body['title'],
-        description=body.get('description'),
-        due_date=date.fromisoformat(due) if due else None,
-        task_type=body.get('task_type') or 'other',
-        plant_id=body.get('plant_id') or None,
-        garden_id=body.get('garden_id') or None,
-        bed_id=body.get('bed_id') or None,
-    )
-    db.add(task)
-    db.commit()
+    done = body.get('completed_date')
+    task = find_or_new(db, user, Task, body.get('client_key'))
+    task.title          = body['title']
+    task.description    = body.get('description')
+    task.due_date       = date.fromisoformat(due) if due else None
+    task.task_type      = body.get('task_type') or 'other'
+    task.plant_id       = body.get('plant_id') or None
+    task.garden_id      = body.get('garden_id') or None
+    task.bed_id         = body.get('bed_id') or None
+    # Ticked off before it could be sent.
+    task.completed      = bool(body.get('completed'))
+    task.completed_date = date.fromisoformat(done) if done and task.completed else None
+    commit_new(db, task)
     return _serialize(task)
 
 

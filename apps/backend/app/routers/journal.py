@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ..db.models import Garden, JournalEntry, User
 from ..db.session import get_db
 from ..services.auth import get_current_user, require_garden, require_resource
+from ..services.client_key import commit_new, find_or_new
 from ..services.helpers import get_or_404
 
 router = APIRouter(prefix='/api', tags=['journal'])
@@ -43,6 +44,7 @@ class JournalCreate(BaseModel):
     body: Optional[str] = None
     tags: Optional[list[str]] = None
     plant_id: Optional[int] = None
+    client_key: Optional[str] = None
 
 
 class JournalUpdate(BaseModel):
@@ -67,16 +69,14 @@ def api_journal_list(garden_id: int, page: int = 1, per_page: int = 20, user: Us
 @router.post('/gardens/{garden_id}/journal')
 def api_journal_create(garden_id: int, body: JournalCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require_garden(db, user, garden_id, 'editor')
-    entry = JournalEntry(
-        garden_id=garden_id,
-        plant_id=body.plant_id,
-        entry_date=date.fromisoformat(body.entry_date) if body.entry_date else date.today(),
-        title=body.title,
-        body=body.body,
-        tags=json.dumps(body.tags) if body.tags else None,
-    )
-    db.add(entry)
-    db.commit()
+    entry = find_or_new(db, user, JournalEntry, body.client_key)
+    entry.garden_id  = garden_id
+    entry.plant_id   = body.plant_id
+    entry.entry_date = date.fromisoformat(body.entry_date) if body.entry_date else date.today()
+    entry.title      = body.title
+    entry.body       = body.body
+    entry.tags       = json.dumps(body.tags) if body.tags else None
+    commit_new(db, entry)
     db.refresh(entry)
     return _serialize(entry)
 
