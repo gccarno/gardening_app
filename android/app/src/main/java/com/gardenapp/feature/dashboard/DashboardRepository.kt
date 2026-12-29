@@ -4,6 +4,7 @@ import com.gardenapp.core.database.dao.CacheDao
 import com.gardenapp.core.database.entities.Cached
 import com.gardenapp.core.database.entities.CacheMetaEntity
 import com.gardenapp.core.database.entities.DashboardCacheEntity
+import com.gardenapp.core.database.entities.WATERING_PREFIX
 import com.gardenapp.core.model.DashboardData
 import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.WateringStatus
@@ -11,9 +12,12 @@ import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.network.toNetworkError
+import com.gardenapp.core.offline.Outbox
+import com.gardenapp.core.offline.with
 import com.gardenapp.feature.garden.GardenRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -41,6 +45,7 @@ class DashboardRepository @Inject constructor(
     private val gardenRepository: GardenRepository,
     private val cacheDao: CacheDao,
     private val json: Json,
+    private val outbox: Outbox,
 ) {
     val gardens: Flow<List<Garden>> = gardenRepository.gardens
 
@@ -69,18 +74,28 @@ class DashboardRepository @Inject constructor(
             cacheDao.upsertDashboard(
                 DashboardCacheEntity(gardenId = gardenId, data = encode(fresh), fetchedAt = now)
             )
-            NetworkResult.Success(Cached(fresh, now))
+            NetworkResult.Success(Cached(fresh.with(outbox.waiting.first()), now))
         }
     } catch (e: Exception) {
         e.toNetworkError("DashboardRepository")
     }
 
-    /** Null when it can't be loaded: "no beds need water" must never be a guess. */
-    suspend fun getWatering(gardenId: Int): WateringStatus? = try {
-        api.getBedWatering(gardenId)
-    } catch (e: Exception) {
-        e.toNetworkError("DashboardRepository")
-        null
+    /**
+     * Without signal, the last advice from today. Null when there is none: "no beds need
+     * water" must never be a guess.
+     */
+    suspend fun getWatering(gardenId: Int): WateringStatus? {
+        val key = "$WATERING_PREFIX$gardenId:${LocalDate.now()}"
+        val advice = try {
+            api.getBedWatering(gardenId).also {
+                cacheDao.deleteMetaByPrefix("$WATERING_PREFIX$gardenId:")   // drop yesterday's
+                cacheDao.upsertMeta(CacheMetaEntity(key, json.encodeToString(it)))
+            }
+        } catch (e: Exception) {
+            e.toNetworkError("DashboardRepository")
+            cacheDao.getMeta(key)?.let { json.decodeFromString<WateringStatus>(it.value) }
+        }
+        return advice?.with(outbox.waiting.first())
     }
 
     // ── Default garden ───────────────────────────────────────────────────────
@@ -132,7 +147,8 @@ class DashboardRepository @Inject constructor(
     private fun tipKey() = "$TIP_PREFIX${LocalDate.now()}"
 
     private suspend fun decode(data: String): DashboardData =
-        withContext(Dispatchers.Default) { json.decodeFromString(data) }
+        withContext(Dispatchers.Default) { json.decodeFromString<DashboardData>(data) }
+            .with(outbox.waiting.first())
 
     private suspend fun encode(data: DashboardData): String =
         withContext(Dispatchers.Default) { json.encodeToString(data) }

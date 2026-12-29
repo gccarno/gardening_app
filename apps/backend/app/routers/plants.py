@@ -15,7 +15,7 @@ from ..db.session import get_db
 from ..services.auth import (
     get_current_user, member_garden_ids, require_garden, require_resource,
 )
-from ..services.helpers import FROST_DATES, get_or_404, record_watering_event
+from ..services.helpers import FROST_DATES, get_or_404, parse_date, record_watering_event
 
 router = APIRouter(prefix='/api', tags=['plants'])
 
@@ -355,7 +355,7 @@ def api_plants_sync(body: dict,
                 bp.last_watered = val
             if val is not None:
                 for bp in plant.bed_plants:
-                    record_watering_event(db, plant.garden_id, bp.bed_id, None, 'user')
+                    record_watering_event(db, plant.garden_id, bp.bed_id, None, 'user', val)
         elif field == 'last_fertilized':
             plant.last_fertilized = val
             for bp in plant.bed_plants:
@@ -417,7 +417,7 @@ def api_plants_bulk_care(body: dict,
         if body.get('last_watered'):
             amount = body.get('watering_amount') or None
             for bp in plant.bed_plants:
-                record_watering_event(db, plant.garden_id, bp.bed_id, amount, 'user')
+                record_watering_event(db, plant.garden_id, bp.bed_id, amount, 'user', plant.last_watered)
         updated += 1
     db.commit()
     return {'ok': True, 'updated': updated}
@@ -486,10 +486,12 @@ def api_plant_set_status(plant_id: int, body: dict,
                          db: Session = Depends(get_db)):
     plant = require_resource(db, user, Plant, plant_id, 'editor')
     new_status = body.get('status')
+    # When it was changed, for an app that couldn't send it at the time.
+    day = parse_date(body['date']) if body.get('date') else date.today()
     if new_status in ('planning', 'growing', 'harvested'):
         plant.status = new_status
         if new_status == 'growing' and not plant.planted_date:
-            plant.planted_date = date.today()
+            plant.planted_date = day
     db.commit()
     return _serialize_plant(plant)
 
@@ -551,7 +553,7 @@ def api_plant_care(plant_id: int, body: dict,
     if body.get('last_watered'):
         amount = body.get('watering_amount') or None
         for bp in plant.bed_plants:
-            record_watering_event(db, plant.garden_id, bp.bed_id, amount, 'user')
+            record_watering_event(db, plant.garden_id, bp.bed_id, amount, 'user', plant.last_watered)
     db.commit()
     return {'ok': True}
 

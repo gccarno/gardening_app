@@ -281,7 +281,7 @@ class DashboardViewModelTest {
         val dash = freshDash.copy(upcomingTasks = listOf(weed, DashboardTask(2, "Mulch")))
         coEvery { repository.refreshDashboard(3, false) } returns NetworkResult.Success(Cached(dash, 5_000L))
         coEvery { repository.refreshDashboard(3, true) } returns NetworkResult.Error("offline")
-        coEvery { tasks.completeTask(1) } returns NetworkResult.Success(Task(id = 1, title = "Weed"))
+        coEvery { tasks.setCompleted(any(), any()) } returns NetworkResult.Success(Task(id = 1, title = "Weed"))
         val vm = viewModel()
         advanceUntilIdle()
 
@@ -291,7 +291,26 @@ class DashboardViewModelTest {
 
         vm.uiState.value.notice!!.undo!!()
         advanceUntilIdle()
-        coVerify(exactly = 2) { tasks.completeTask(1) }
+        coVerify(exactly = 1) { tasks.setCompleted(Task(id = 1, title = "Weed"), false) }
+        assertEquals("back although the reload failed too",
+            listOf(1, 2), vm.uiState.value.dashboard?.upcomingTasks?.map { it.id })
+    }
+
+    @Test
+    fun `undoing an unsent watering puts the bed back without signal`() = runTest(dispatcher) {
+        val undo = WateringUndo("2026-12-26", queued = true)
+        coEvery { repository.getWatering(3) } returns WateringStatus(true, listOf(tomatoBed)) andThen null
+        coEvery { beds.waterBed(7, any()) } returns NetworkResult.Success(undo)
+        coEvery { beds.undoWatering(7, undo) } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.waterBed(tomatoBed)
+        advanceUntilIdle()
+        assertEquals(emptyList<BedWatering>(), vm.uiState.value.watering?.beds)
+
+        vm.uiState.value.notice!!.undo!!()
+        advanceUntilIdle()
+        assertEquals(listOf(tomatoBed), vm.uiState.value.watering?.beds)
     }
 
     @Test

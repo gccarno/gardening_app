@@ -71,6 +71,13 @@ def get_or_404(db: Session, model, id: int):
     return obj
 
 
+def parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail='date must be YYYY-MM-DD')
+
+
 def get_season(today: date) -> tuple[str, str]:
     m, d = today.month, today.day
     if (m == 12 and d >= 21) or m in (1, 2) or (m == 3 and d < 20):
@@ -83,14 +90,15 @@ def get_season(today: date) -> tuple[str, str]:
 
 
 def record_watering_event(db: Session, garden_id: int | None, bed_id: int | None,
-                          amount: str | None, source: str):
-    """Append a WateringEvent row for the ML flywheel. No-op without a garden_id
+                          amount: str | None, source: str, day: date):
+    """Append a WateringEvent row for the ML flywheel. `day` is the gardener's date, not
+    the server's: evenings west of UTC are already tomorrow here. No-op without a garden_id
     (e.g. a canvas-only plant not tied to a garden). Returns the row, if any.
     Caller commits."""
     from ..db.models import WateringEvent
     if not garden_id:
         return None
-    event = WateringEvent(garden_id=garden_id, bed_id=bed_id, event_date=date.today(),
+    event = WateringEvent(garden_id=garden_id, bed_id=bed_id, event_date=day,
                           amount=amount, source=source)
     db.add(event)
     return event

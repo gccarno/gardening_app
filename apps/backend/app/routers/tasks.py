@@ -2,9 +2,11 @@
 Task CRUD API routes (JSON — these replace the Flask form-POST/redirect handlers).
 """
 from datetime import date
+from datetime import date as Date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -90,13 +92,22 @@ def update_task(task_id: int, body: dict,
     return _serialize(task)
 
 
+class CompleteBody(BaseModel):
+    completed: bool
+    date: Optional[Date] = None
+
+
 @router.post('/tasks/{task_id}/complete')
-def toggle_complete(task_id: int,
+def toggle_complete(task_id: int, body: Optional[CompleteBody] = None,
                     user: User = Depends(get_current_user),
                     db: Session = Depends(get_db)):
+    """Without a body this flips the task. With one it sets it, so an app that isn't sure
+    its first try arrived can safely send it again."""
     task = require_resource(db, user, Task, task_id, 'editor')
-    task.completed      = not task.completed
-    task.completed_date = date.today() if task.completed else None
+    completed = not task.completed if body is None else body.completed
+    if completed != task.completed:
+        task.completed      = completed
+        task.completed_date = (body and body.date or date.today()) if completed else None
     db.commit()
     return _serialize(task)
 

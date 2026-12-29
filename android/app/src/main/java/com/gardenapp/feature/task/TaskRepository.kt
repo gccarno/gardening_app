@@ -7,8 +7,13 @@ import com.gardenapp.core.model.Task
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.network.toNetworkError
+import com.gardenapp.core.offline.Outbox
+import com.gardenapp.core.offline.taskChange
+import com.gardenapp.core.offline.with
+import com.gardenapp.core.util.DateUtil
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,8 +21,10 @@ import javax.inject.Singleton
 class TaskRepository @Inject constructor(
     private val api: ApiService,
     private val taskDao: TaskDao,
+    private val outbox: Outbox,
 ) {
-    val tasks: Flow<List<Task>> = taskDao.getAllTasks().map { list -> list.map { it.toTask() } }
+    val tasks: Flow<List<Task>> =
+        taskDao.getAllTasks().combine(outbox.waiting) { list, changes -> list.map { it.toTask().with(changes) } }
 
     suspend fun refresh(): NetworkResult<List<Task>> = try {
         val fresh = api.getTasks()
@@ -27,12 +34,14 @@ class TaskRepository @Inject constructor(
         e.toNetworkError("TaskRepository")
     }
 
-    suspend fun completeTask(id: Int): NetworkResult<Task> = try {
-        val result = api.toggleTaskComplete(id)
-        taskDao.upsertAll(listOf(result.toEntity()))
-        NetworkResult.Success(result)
-    } catch (e: Exception) {
-        e.toNetworkError("TaskRepository")
+    /** Without signal this is kept and sent later, and still succeeds. */
+    suspend fun setCompleted(task: Task, completed: Boolean): NetworkResult<Task> {
+        val change = taskChange(task, completed, DateUtil.formatDate(LocalDate.now()))
+        return when (val r = outbox.setTask(change)) {
+            is NetworkResult.Success -> NetworkResult.Success(r.data ?: task.with(listOf(change)))
+            is NetworkResult.Error -> r
+            NetworkResult.Loading -> NetworkResult.Loading
+        }
     }
 
     suspend fun createTask(

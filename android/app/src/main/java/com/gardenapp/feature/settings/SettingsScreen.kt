@@ -27,6 +27,21 @@ fun SettingsScreen(
         }
     }
 
+    if (uiState.heldBack != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.answerWarning(false) },
+            title = { Text("Lose unsent changes?") },
+            text = {
+                Text(
+                    (if (uiState.unsent == 1) "1 change hasn't" else "${uiState.unsent} changes haven't") +
+                        " been sent yet and will be lost. To keep them, wait until you have signal.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { viewModel.answerWarning(true) }) { Text("Continue anyway") } },
+            dismissButton = { TextButton(onClick = { viewModel.answerWarning(false) }) { Text("Cancel") } },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(

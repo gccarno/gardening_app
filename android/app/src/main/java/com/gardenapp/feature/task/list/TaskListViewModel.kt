@@ -69,11 +69,12 @@ class TaskListViewModel @Inject constructor(
 
     /** Completes an open task and reopens a completed one. */
     fun toggleComplete(id: Int) {
-        // The server call is a toggle, so a double tap would reverse itself.
+        // A double tap would reverse itself.
         if (id in _uiState.value.busyIds) return
+        val task = _uiState.value.tasks.find { it.id == id } ?: return
         _uiState.value = _uiState.value.copy(busyIds = _uiState.value.busyIds + id, justCompleted = null)
         viewModelScope.launch {
-            val result = repository.completeTask(id)
+            val result = repository.setCompleted(task, !task.completed)
             _uiState.value = _uiState.value.copy(
                 busyIds = _uiState.value.busyIds - id,
                 error = (result as? NetworkResult.Error)?.message ?: _uiState.value.error,
