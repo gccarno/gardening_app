@@ -283,7 +283,31 @@ class BedDetailViewModelTest {
         vm.saveCare()
         advanceUntilIdle()
 
-        coVerify { repository.saveCare(42, mapOf("health_notes" to null, "stage" to "flowering")) }
+        coVerify { repository.saveCare(match { it.id == 42 }, mapOf("health_notes" to null, "stage" to "flowering")) }
+    }
+
+    @Test
+    fun `the care sheet opens from the bed's own details, and follows a watering`() = runTest(dispatcher) {
+        val care = BedPlantDetail(id = 42, plantId = 5, plantName = "Zucchini", lastWatered = "2026-01-01")
+        coEvery { repository.refreshBedGrid(eq(7), any()) } returns NetworkResult.Success(
+            Cached(BedGridResponse(bed, listOf(wideePlant.copy(care = care))), 1_000L))
+        coEvery { repository.getObservations(42) } returns NetworkResult.Error("offline")
+        coEvery { repository.waterBed(7, any()) } returns NetworkResult.Success(null)
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.waterBed()
+        advanceUntilIdle()
+        vm.onCellTap(0, 0)
+        advanceUntilIdle()
+
+        assertEquals(DateUtil.formatDate(LocalDate.now()), vm.uiState.value.careLastWatered)
+        assertTrue(vm.uiState.value.obsUnavailable)
+        coVerify(exactly = 0) { repository.getBedPlant(any()) }
+
+        vm.saveCare()   // nothing was changed
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.careSheetPlant)
+        coVerify(exactly = 0) { repository.saveCare(any(), any()) }
     }
 
     @Test

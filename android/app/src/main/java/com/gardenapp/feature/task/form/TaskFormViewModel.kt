@@ -8,6 +8,7 @@ import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.TaskType
 import com.gardenapp.core.network.NetworkResult
+import com.gardenapp.core.util.DateUtil
 import com.gardenapp.feature.bed.BedRepository
 import com.gardenapp.feature.garden.GardenRepository
 import com.gardenapp.feature.plant.PlantRepository
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class TaskFormUiState(
@@ -71,21 +73,16 @@ class TaskFormViewModel @Inject constructor(
 
     private fun loadTask() {
         viewModelScope.launch {
-            when (val result = taskRepository.refresh()) {
-                is NetworkResult.Success -> {
-                    val task = result.data.find { it.id == taskId } ?: return@launch
-                    _uiState.value = _uiState.value.copy(
-                        title = task.title,
-                        description = task.description ?: "",
-                        taskType = task.taskType,
-                        dueDate = task.dueDate ?: "",
-                        selectedGardenId = task.gardenId,
-                        selectedBedId = task.bedId,
-                        selectedPlantId = task.plantId,
-                    )
-                }
-                else -> {}
-            }
+            val task = taskRepository.getTask(taskId ?: return@launch) ?: return@launch
+            _uiState.value = _uiState.value.copy(
+                title = task.title,
+                description = task.description ?: "",
+                taskType = task.taskType,
+                dueDate = task.dueDate ?: "",
+                selectedGardenId = task.gardenId,
+                selectedBedId = task.bedId,
+                selectedPlantId = task.plantId,
+            )
         }
     }
 
@@ -104,6 +101,11 @@ class TaskFormViewModel @Inject constructor(
         val state = _uiState.value
         if (state.title.isBlank()) {
             _uiState.value = state.copy(error = "Title is required")
+            return
+        }
+        // The server would turn it down, perhaps long after it was written.
+        if (state.dueDate.isNotBlank() && DateUtil.parseDate(state.dueDate) == null) {
+            _uiState.value = state.copy(error = "Enter the due date like ${LocalDate.now()}")
             return
         }
         viewModelScope.launch {

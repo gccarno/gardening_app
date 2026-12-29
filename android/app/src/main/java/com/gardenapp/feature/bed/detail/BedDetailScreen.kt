@@ -105,6 +105,7 @@ fun BedDetailScreen(
             observations = uiState.observations,
             healthScore = uiState.healthScore,
             obsLoading = uiState.obsLoading,
+            obsUnavailable = uiState.obsUnavailable,
             showObsForm = uiState.showObsForm,
             obsType = uiState.obsType,
             obsSeverity = uiState.obsSeverity,

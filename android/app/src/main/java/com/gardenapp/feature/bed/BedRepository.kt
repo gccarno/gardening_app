@@ -22,8 +22,10 @@ import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.network.toNetworkError
 import com.gardenapp.core.offline.Outbox
+import com.gardenapp.core.offline.careChange
 import com.gardenapp.core.offline.wateringChange
 import com.gardenapp.core.offline.with
+import com.gardenapp.core.util.DateUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -213,17 +216,12 @@ class BedRepository @Inject constructor(
         e.toNetworkError(TAG)
     }
 
-    /** The backend writes exactly the keys in [fields]; a null value clears one. */
-    suspend fun saveCare(bedPlantId: Int, fields: Map<String, String?>): NetworkResult<Unit> =
-        try {
-            Log.d(TAG, "saveCare bedPlantId=$bedPlantId fields=${fields.keys}")
-            api.updateBedPlantCare(bedPlantId, fields)
-            Log.d(TAG, "saveCare ok")
-            NetworkResult.Success(Unit)
-        } catch (e: Exception) {
-            Log.e(TAG, "saveCare error: ${e::class.simpleName}: ${e.message}")
-            NetworkResult.Error(e.message ?: "Care save failed")
-        }
+    /**
+     * The backend writes exactly the keys in [fields]; a null value clears one.
+     * Null when there was no signal and it will be sent later.
+     */
+    suspend fun saveCare(plant: BedPlantDetail, fields: Map<String, String?>): NetworkResult<Unit?> =
+        outbox.setCare(careChange(plant, fields, DateUtil.formatDate(LocalDate.now())))
 
     // ── Library search for plant picker ──────────────────────────────────────
 

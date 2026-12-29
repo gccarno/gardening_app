@@ -20,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -88,6 +89,8 @@ class DashboardViewModel @Inject constructor(
             .onEach { gardens -> _uiState.update { it.copy(gardens = gardens) } }
             .launchIn(viewModelScope)
         start()
+        // A new task gets its real id once sent, and only that can be ticked off.
+        viewModelScope.launch { repository.unsentTasks.drop(1).collect { onReturn() } }
     }
 
     /** Paints from disk first — no network in the critical path — then refreshes. */

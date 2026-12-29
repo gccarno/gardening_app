@@ -30,6 +30,9 @@ interface CacheDao {
     @Query("SELECT * FROM bed_grid_cache WHERE bed_id = :bedId")
     suspend fun getBedGrid(bedId: Int): BedGridCacheEntity?
 
+    @Query("SELECT * FROM bed_grid_cache")
+    suspend fun getBedGrids(): List<BedGridCacheEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBedGrid(cache: BedGridCacheEntity)
 
