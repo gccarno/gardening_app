@@ -52,6 +52,9 @@ data class PlantDetailCacheEntity(
 /** `cache_meta` keys holding a garden's watering advice for one day. */
 const val WATERING_PREFIX = "watering:"
 
+/** `cache_meta` keys holding the first page of a garden's journal. */
+const val JOURNAL_PREFIX = "journal:"
+
 /** Key/value for the small things: default garden id, tip of the day, watering advice. */
 @Entity(tableName = "cache_meta")
 data class CacheMetaEntity(

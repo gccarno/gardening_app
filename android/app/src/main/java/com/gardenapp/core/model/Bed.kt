@@ -35,6 +35,8 @@ data class GridPlant(
     @SerialName("plant_name") val plantName: String,
     @SerialName("image_filename") val imageFilename: String? = null,
     @SerialName("spacing_in") val spacingIn: Float? = null,
+    // Null for one just placed
+    val care: BedPlantDetail? = null,
 )
 
 @Serializable

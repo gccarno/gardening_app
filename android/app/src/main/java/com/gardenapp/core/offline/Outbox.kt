@@ -4,11 +4,14 @@ import com.gardenapp.core.database.dao.CacheDao
 import com.gardenapp.core.database.dao.PendingChangeDao
 import com.gardenapp.core.database.dao.PlantDao
 import com.gardenapp.core.database.dao.TaskDao
+import com.gardenapp.core.database.entities.JOURNAL_PREFIX
 import com.gardenapp.core.database.entities.PendingChangeEntity
 import com.gardenapp.core.database.entities.WATERING_PREFIX
 import com.gardenapp.core.database.entities.toEntity
 import com.gardenapp.core.model.BedGridResponse
 import com.gardenapp.core.model.DashboardData
+import com.gardenapp.core.model.JournalEntry
+import com.gardenapp.core.model.JournalPage
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.PlantDetail
 import com.gardenapp.core.model.Task
@@ -68,6 +71,26 @@ class Outbox @Inject constructor(
             NetworkResult.Loading -> NetworkResult.Loading
         }
 
+    /** Also for a change to one still waiting. */
+    suspend fun addTask(change: PendingChangeEntity): NetworkResult<Task?> =
+        sendOrKeep(change) { sendNewTask(change) }
+
+    suspend fun addNote(change: PendingChangeEntity): NetworkResult<JournalEntry?> =
+        sendOrKeep(change) { sendNewNote(change) }
+
+    suspend fun setCare(change: PendingChangeEntity): NetworkResult<Unit?> {
+        val older = dao.getWaiting(change.key)
+        return sendOrKeep(if (older == null) change else change.onTopOf(older)) {
+            sendCare(change)
+            runCatching { updateCaches(change) }
+            Unit
+        }
+    }
+
+    /** The new task or note shown under [localId], if it is still waiting. */
+    suspend fun findNew(localId: Int): PendingChangeEntity? =
+        waiting.first().find { (it.isNewTask || it.isNewNote) && it.targetId == localId }
+
     // Not cancellable: with a weak signal this can take a while, and leaving the
     // screen meanwhile must not lose the change.
     private suspend fun <T : Any> sendOrKeep(
@@ -124,6 +147,9 @@ class Outbox @Inject constructor(
             change.isTask -> sendTask(change)
             change.isPlant -> sendPlant(change)
             change.isWatering -> sendWatering(change)
+            change.isNewTask -> sendNewTask(change)
+            change.isNewNote -> sendNewNote(change)
+            change.isCare -> sendCare(change)
         }
         // The server has it now, so a stored page that can't be read is no reason to resend.
         runCatching { updateCaches(change) }
@@ -134,7 +160,7 @@ class Outbox @Inject constructor(
         val sent = listOf(change)
         when {
             change.isTask -> cacheDao.getDashboards().forEach {
-                val data = json.decodeFromString<DashboardData>(it.data).with(sent)
+                val data = json.decodeFromString<DashboardData>(it.data).with(sent, it.gardenId)
                 cacheDao.upsertDashboard(it.copy(data = json.encodeToString(data)))
             }
             change.isPlant -> cacheDao.getPlantDetail(change.targetId)?.let {
@@ -146,6 +172,12 @@ class Outbox @Inject constructor(
                 cacheDao.getBedGrid(change.targetId)?.let {
                     val data = json.decodeFromString<BedGridResponse>(it.data).with(sent)
                     cacheDao.upsertBedGrid(it.copy(data = json.encodeToString(data)))
+                }
+            }
+            change.isCare -> cacheDao.getBedGrids().forEach {
+                val data = json.decodeFromString<BedGridResponse>(it.data)
+                if (data.placed.any { p -> p.id == change.targetId }) {
+                    cacheDao.upsertBedGrid(it.copy(data = json.encodeToString(data.with(sent))))
                 }
             }
         }
@@ -161,6 +193,45 @@ class Outbox @Inject constructor(
 
     private suspend fun sendWatering(change: PendingChangeEntity) =
         api.waterBed(change.targetId, mapOf("date" to change.day))
+
+    private suspend fun sendNewTask(change: PendingChangeEntity): Task {
+        val task = change.newTask
+        return api.createTask(mapOf(
+            "client_key" to change.clientKey, "title" to task.title, "description" to task.description,
+            "task_type" to task.taskType, "due_date" to task.dueDate, "garden_id" to task.gardenId,
+            "bed_id" to task.bedId, "plant_id" to task.plantId,
+            "completed" to task.completed, "completed_date" to task.completedDate,
+        )).also { saved ->
+            taskDao.upsertAll(listOf(saved.toEntity()))
+            runCatching {
+                cacheDao.getDashboards().forEach {
+                    val data = json.decodeFromString<DashboardData>(it.data).adding(saved, it.gardenId)
+                    cacheDao.upsertDashboard(it.copy(data = json.encodeToString(data)))
+                }
+            }
+        }
+    }
+
+    private suspend fun sendNewNote(change: PendingChangeEntity): JournalEntry {
+        val note = change.newNote
+        val saved = api.createJournalEntry(note.gardenId, mapOf(
+            "client_key" to change.clientKey, "title" to note.title, "body" to note.body,
+            "entry_date" to note.entryDate, "tags" to note.tags,
+        ))
+        // Kept for reading without signal.
+        runCatching {
+            cacheDao.getMeta("$JOURNAL_PREFIX${note.gardenId}")?.let {
+                val page = json.decodeFromString<JournalPage>(it.value)
+                val entries = (listOf(saved) + page.entries.filter { e -> e.id != saved.id })
+                    .sortedByDescending { e -> e.entryDate }
+                cacheDao.upsertMeta(it.copy(value = json.encodeToString(page.copy(entries = entries))))
+            }
+        }
+        return saved
+    }
+
+    private suspend fun sendCare(change: PendingChangeEntity) =
+        api.updateBedPlantCare(change.targetId, change.careFields)
 
     companion object {
         /** The host answering for a server that is asleep, restarting or busy. */

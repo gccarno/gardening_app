@@ -86,6 +86,67 @@ class H70NoSignalTest : ComposeE2eTest() {
         assertEquals(today, lastWatered())
     }
 
+    @Test
+    fun t2_newTasksNotesAndCareDetails_areKept_andSentOnce() {
+        assumeTrue(E2e.gardenId != null)
+        val bedName = E2e.testName("Far bed")
+        val bedId = E2e.post("/api/beds", mapOf(
+            "name" to bedName, "garden_id" to E2e.gardenId, "width_ft" to 4, "height_ft" to 4)).getInt("id")
+        val library = E2e.getObject("/api/library?q=Tomato&page=1&per_page=1").getJSONArray("entries")
+        E2e.post("/api/beds/$bedId/grid-plant", mapOf(
+            "grid_x" to 0, "grid_y" to 0, "library_id" to library.getJSONObject(0).getInt("id"), "spacing_in" to 12))
+        fun plant() = E2e.getObject("/api/beds/$bedId/grid").getJSONArray("placed").getJSONObject(0).getJSONObject("care")
+        val note = E2e.testName("Bees about")
+        val task = E2e.testName("Stake without signal")
+
+        openRunGarden()
+        tap("View Beds")
+        tap(bedName)
+        waitForTag("bed-cell-0-0")
+
+        // A plant whose sheet has never been opened.
+        loseSignal()
+        tapTag("bed-cell-0-0")
+        waitForText("Care Log")
+        waitForText("Observations need signal")
+        type("Health Notes", "Aphids")
+        tap("Save Care")
+        waitForText("1 change waiting to send")
+        tapTag("bed-cell-0-0")
+        waitForText("Aphids")
+        Espresso.pressBack()
+        waitForTextGone("Care Log")
+        repeat(2) { Espresso.pressBack(); rule.waitForIdle() }
+
+        tap("Garden Journal")
+        tapDescription("New entry")
+        type("Title *", note)
+        tap("Save Entry")
+        waitForText("Not sent yet")
+        waitForText("2 changes waiting to send")
+        repeat(2) { Espresso.pressBack(); rule.waitForIdle() }
+
+        navTo("Tasks")
+        tapDescription("Add task")
+        type("Title *", task)
+        type("Due Date", "2000-01-02")
+        tap("Garden", substring = false)
+        tapClickable(E2e.runId)
+        tapClickable("Create Task", substring = false)
+        waitForTextGone("New Task")
+        waitForText("3 changes waiting to send")
+        waitForText(task)
+        waitForText("Not sent yet")
+        assertEquals("nothing has reached the server", "", plant().getString("health_notes"))
+
+        reopenWithSignal()
+        assertEquals("Aphids", plant().getString("health_notes"))
+        val entries = E2e.getObject("/api/gardens/${E2e.gardenId}/journal?per_page=100").getJSONArray("entries")
+        assertEquals(1, (0 until entries.length()).count { entries.getJSONObject(it).getString("title") == note })
+        val tasks = E2e.getArray("/api/tasks?garden_id=${E2e.gardenId}")
+        assertEquals(1, (0 until tasks.length()).count { tasks.getJSONObject(it).getString("title") == task })
+    }
+
     companion object {
         private const val DEAD = "http://127.0.0.1:9"
     }

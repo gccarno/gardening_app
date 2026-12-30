@@ -13,11 +13,14 @@ import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.network.toNetworkError
 import com.gardenapp.core.offline.Outbox
+import com.gardenapp.core.offline.isNewTask
 import com.gardenapp.core.offline.with
 import com.gardenapp.feature.garden.GardenRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,6 +50,10 @@ class DashboardRepository @Inject constructor(
     private val json: Json,
     private val outbox: Outbox,
 ) {
+    /** Changes when a new task is kept for later, sent or turned down. */
+    val unsentTasks: Flow<List<Int>>
+        get() = outbox.waiting.map { all -> all.filter { it.isNewTask }.map { it.targetId } }.distinctUntilChanged()
+
     val gardens: Flow<List<Garden>> = gardenRepository.gardens
 
     suspend fun refreshGardens(): NetworkResult<List<Garden>> = gardenRepository.refreshGardens()
@@ -58,7 +65,7 @@ class DashboardRepository @Inject constructor(
 
     suspend fun cachedDashboard(gardenId: Int): Cached<DashboardData>? =
         cacheDao.getDashboard(gardenId)?.let { row ->
-            Cached(decode(row.data), row.fetchedAt)
+            Cached(decode(row), row.fetchedAt)
         }
 
     suspend fun refreshDashboard(
@@ -67,14 +74,14 @@ class DashboardRepository @Inject constructor(
     ): NetworkResult<Cached<DashboardData>> = try {
         val row = cacheDao.getDashboard(gardenId)
         if (!force && row != null && !row.isStale(DASHBOARD_TTL_MS)) {
-            NetworkResult.Success(Cached(decode(row.data), row.fetchedAt))
+            NetworkResult.Success(Cached(decode(row), row.fetchedAt))
         } else {
             val fresh = api.getDashboard(gardenId)
             val now = System.currentTimeMillis()
             cacheDao.upsertDashboard(
                 DashboardCacheEntity(gardenId = gardenId, data = encode(fresh), fetchedAt = now)
             )
-            NetworkResult.Success(Cached(fresh.with(outbox.waiting.first()), now))
+            NetworkResult.Success(Cached(fresh.with(outbox.waiting.first(), gardenId), now))
         }
     } catch (e: Exception) {
         e.toNetworkError("DashboardRepository")
@@ -146,9 +153,9 @@ class DashboardRepository @Inject constructor(
 
     private fun tipKey() = "$TIP_PREFIX${LocalDate.now()}"
 
-    private suspend fun decode(data: String): DashboardData =
-        withContext(Dispatchers.Default) { json.decodeFromString<DashboardData>(data) }
-            .with(outbox.waiting.first())
+    private suspend fun decode(row: DashboardCacheEntity): DashboardData =
+        withContext(Dispatchers.Default) { json.decodeFromString<DashboardData>(row.data) }
+            .with(outbox.waiting.first(), row.gardenId)
 
     private suspend fun encode(data: DashboardData): String =
         withContext(Dispatchers.Default) { json.encodeToString(data) }

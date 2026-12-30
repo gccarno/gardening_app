@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.gardenapp.core.model.Task
 import com.gardenapp.core.model.TaskType
+import com.gardenapp.core.offline.isUnsent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,6 +111,7 @@ fun TaskRow(
             },
             supportingContent = {
                 val parts = listOfNotNull(
+                    "Not sent yet".takeIf { task.isUnsent },
                     task.taskType?.replaceFirstChar(Char::uppercase),
                     task.plantName?.let { "Plant: $it" },
                     task.gardenName?.let { "Garden: $it" },

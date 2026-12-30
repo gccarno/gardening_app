@@ -183,6 +183,12 @@ def _run_migrations():
                     conn.execute(text(ddl))
                     conn.commit()
                     logger.info('[migration] Added plant_library.%s', col)
+            for table in ('task', 'journal_entry'):
+                if 'client_key' not in [row[1] for row in conn.execute(text(f'PRAGMA table_info({table})'))]:
+                    conn.execute(text(f'ALTER TABLE {table} ADD COLUMN client_key VARCHAR(36)'))
+                    conn.execute(text(f'CREATE UNIQUE INDEX ix_{table}_client_key ON {table} (client_key)'))
+                    conn.commit()
+                    logger.info('[migration] Added %s.client_key', table)
     logger.info('[startup] migrations done (sqlite) — %.0fms',
                 (time.perf_counter() - t0) * 1000)
 

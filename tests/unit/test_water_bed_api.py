@@ -134,3 +134,38 @@ def test_every_kind_of_watering_is_logged_on_the_date_given(client, db, garden, 
         db.query(WateringEvent).delete()
         assert client.post(url, json=body).status_code == 200, url
         assert [e.event_date for e in db.query(WateringEvent)] == [day], url
+
+
+def _care(client, bp, **fields):
+    assert client.post(f'/api/bedplants/{bp.id}/care', json=fields).status_code == 200
+
+
+def test_care_sent_twice_logs_one_watering(client, db, plant_in_bed):
+    bp = db.query(BedPlant).one()
+    for _ in range(2):
+        _care(client, bp, last_watered='2026-06-01', last_watered_seen=None)
+    assert db.query(WateringEvent).count() == 1
+
+
+def test_late_care_keeps_a_newer_watering_it_had_not_seen(client, db, plant_in_bed):
+    bp = db.query(BedPlant).one()
+    bp.last_watered = date(2026, 6, 5)
+    db.commit()
+    for late in ('2026-06-03', None):
+        _care(client, bp, last_watered=late, last_watered_seen='2026-06-01', health_notes='Aphids')
+        db.refresh(bp)
+        assert (bp.last_watered, bp.health_notes) == (date(2026, 6, 5), 'Aphids')
+    # Seen and corrected on purpose.
+    _care(client, bp, last_watered='2026-06-03', last_watered_seen='2026-06-05')
+    db.refresh(bp)
+    assert bp.last_watered == date(2026, 6, 3)
+
+
+def test_grid_carries_each_plants_care_details(client, db, plant_in_bed):
+    bp = db.query(BedPlant).one()
+    bp.grid_x = bp.grid_y = 0
+    bp.health_notes = 'Aphids'
+    db.commit()
+    placed = client.get(f'/api/beds/{bp.bed_id}/grid').json()['placed']
+    assert placed[0]['care'] == client.get(f'/api/bedplants/{bp.id}').json()
+    assert placed[0]['care']['health_notes'] == 'Aphids'

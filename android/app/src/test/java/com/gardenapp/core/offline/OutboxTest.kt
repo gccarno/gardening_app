@@ -5,9 +5,17 @@ import com.gardenapp.core.database.dao.PendingChangeDao
 import com.gardenapp.core.database.dao.PlantDao
 import com.gardenapp.core.database.dao.TaskDao
 import com.gardenapp.core.database.entities.BedGridCacheEntity
+import com.gardenapp.core.database.entities.CacheMetaEntity
 import com.gardenapp.core.database.entities.PendingChangeEntity
 import com.gardenapp.core.model.Bed
 import com.gardenapp.core.model.BedGridResponse
+import com.gardenapp.core.model.BedPlantDetail
+import com.gardenapp.core.model.DashboardData
+import com.gardenapp.core.model.DashboardMetrics
+import com.gardenapp.core.model.DashboardTask
+import com.gardenapp.core.model.GridPlant
+import com.gardenapp.core.model.JournalEntry
+import com.gardenapp.core.model.JournalPage
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.Task
 import com.gardenapp.core.model.WaterBedResponse
@@ -29,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -192,6 +201,96 @@ class OutboxTest {
         assertEquals("a newer watering stays", "2026-06-09",
             grid.copy(bed = grid.bed.copy(lastWatered = "2026-06-09")).with(changes).bed.lastWatered)
         assertEquals(Task(id = 2, title = "Other"), Task(id = 2, title = "Other").with(changes))
+    }
+
+    private val newWeed = Task(id = 0, title = "Weed", gardenId = 3, dueDate = "2026-06-05")
+
+    @Test
+    fun `a new task keeps one key through a lost reply, and goes as it was last changed`() = runTest {
+        val sent = mutableListOf<Map<String, Any?>>()
+        coEvery { api.createTask(capture(sent)) } throws IOException("reply lost")
+        val change = newTaskChange(newWeed, "2026-06-01")
+        assertNull((outbox.addTask(change) as NetworkResult.Success).data)
+        val localId = change.newTask.id
+        assertTrue(localId < 0)
+
+        val waiting = outbox.findNew(localId)!!
+        outbox.addTask(waiting.withTask(waiting.newTask.copy(completed = true, completedDate = "2026-06-02")))
+        assertEquals("nothing is sent past the one waiting", 1, sent.size)
+        assertEquals(1, dao.rows.value.size)
+
+        coEvery { api.createTask(capture(sent)) } returns newWeed.copy(id = 88)
+        assertTrue(outbox.flush())
+        assertEquals(sent[0]["client_key"], sent[1]["client_key"])
+        assertEquals(listOf(false, true), sent.map { it["completed"] })
+        assertNull(outbox.findNew(localId))
+    }
+
+    @Test
+    fun `a new note is sent with its own date and joins the stored page`() = runTest {
+        val note = JournalEntry(0, 3, null, "2026-06-01", "Bees", "Lots", listOf("bees"), createdAt = "")
+        val old = note.copy(id = 5, title = "Older", entryDate = "2026-05-01")
+        coEvery { cacheDao.getMeta("journal:3") } returns
+            CacheMetaEntity("journal:3", json.encodeToString(JournalPage(1, 1, listOf(old))), 5L)
+        coEvery { api.createJournalEntry(3, any()) } throws IOException("offline")
+        outbox.addNote(newNoteChange(note))
+        val body = slot<Map<String, Any?>>()
+        coEvery { api.createJournalEntry(3, capture(body)) } returns note.copy(id = 6)
+        assertTrue(outbox.flush())
+        assertEquals(listOf("Bees", "Lots", "2026-06-01", listOf("bees")),
+            listOf("title", "body", "entry_date", "tags").map { body.captured[it] })
+        coVerify { cacheDao.upsertMeta(match {
+            json.decodeFromString<JournalPage>(it.value).entries.map { e -> e.id } == listOf(6, 5) }) }
+    }
+
+    @Test
+    fun `care details changed twice go as one, with the watering first seen`() = runTest {
+        val bean = BedPlantDetail(42, 4, "Bean", lastWatered = "2026-05-20", healthNotes = "Aphids")
+        val grid = BedGridResponse(Bed(id = 7, name = "Herbs", lastWatered = "2026-05-20"),
+            listOf(GridPlant(42, 0, 0, 4, "Bean", care = bean)))
+        coEvery { cacheDao.getBedGrids() } returns listOf(BedGridCacheEntity(7, json.encodeToString(grid), 5L))
+        coEvery { api.updateBedPlantCare(42, any()) } throws IOException("offline")
+        outbox.setCare(careChange(bean, mapOf("last_watered" to "2026-06-01"), "2026-06-01"))
+        val seen = grid.with(outbox.waiting.first()).placed.single().care!!
+        assertEquals("2026-06-01", seen.lastWatered)
+        outbox.setCare(careChange(seen, mapOf("last_watered" to "2026-06-02", "health_notes" to null), "2026-06-02"))
+
+        val body = slot<Map<String, Any?>>()
+        coEvery { api.updateBedPlantCare(42, capture(body)) } returns JsonNull
+        assertTrue(outbox.flush())
+        assertEquals(mapOf("last_watered" to "2026-06-02", "health_notes" to null, "last_watered_seen" to "2026-05-20"),
+            body.captured)
+        coVerify { cacheDao.upsertBedGrid(match {
+            val g = json.decodeFromString<BedGridResponse>(it.data)
+            g.bed.lastWatered == "2026-06-02" && g.placed.single().care?.healthNotes == null && it.fetchedAt == 5L }) }
+    }
+
+    @Test
+    fun `a bed watered after a plant's date was changed shows the watering`() {
+        val bean = BedPlantDetail(42, 4, "Bean", lastWatered = "2026-06-03")
+        val grid = BedGridResponse(Bed(id = 7, name = "Herbs"), listOf(GridPlant(42, 0, 0, 4, "Bean", care = bean)))
+        val care = careChange(bean, mapOf("last_watered" to "2026-06-01"), "2026-06-05")
+        val water = wateringChange(7, "Herbs", "2026-06-02")
+        fun shown(vararg c: PendingChangeEntity) = grid.with(c.toList()).placed.single().care?.lastWatered
+        assertEquals("2026-06-02", shown(care, water))
+        assertEquals("2026-06-01", shown(water, care))
+    }
+
+    @Test
+    fun `new tasks and notes show in their own garden, in date order`() {
+        val task = newTaskChange(newWeed, "2026-06-01")
+        val dash = DashboardData(DashboardMetrics(), listOf(
+            DashboardTask(1, "Early", dueDate = "2026-06-01"), DashboardTask(2, "Whenever")))
+        assertEquals(listOf("Early", "Weed", "Whenever"), dash.with(listOf(task), 3).upcomingTasks.map { it.title })
+        assertEquals(dash, dash.with(listOf(task), 4))
+        assertEquals(dash, dash.with(listOf(task.withTask(task.newTask.copy(completed = true))), 3))
+
+        val note = JournalEntry(5, 3, null, "2026-06-01", "Bees", createdAt = "")
+        val page = JournalPage(1, 1, listOf(note))
+        val changes = listOf(newNoteChange(note.copy(title = "New")), newNoteChange(note.copy(title = "Old", entryDate = "2026-05-01")))
+        assertEquals(listOf("New", "Bees", "Old"), page.with(changes, 3).entries.map { it.title })
+        assertEquals(page, page.with(changes, 4))
+        assertEquals("only on the first page", 1, page.copy(page = 2).with(changes, 3).entries.size)
     }
 
     @Test
