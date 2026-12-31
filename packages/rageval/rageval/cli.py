@@ -11,6 +11,7 @@ rageval command line.
     rageval -c ... pairwise BASE CAND A/B preference with order swap
     rageval -c ... baseline RUN NAME  snapshot a run as a committed baseline
     rageval -c ... synth / review     build the golden set
+    rageval -c ... serve              local web UI: traces, labelling, review, jobs
     rageval or models|key|ping        OpenRouter helpers
 
 RUN is a run id, a run directory, or ``baseline:<name>``. The config defaults
@@ -207,6 +208,12 @@ def cmd_review(args):
     print(f'accepted {a}, rejected {r}')
 
 
+def cmd_serve(args):
+    from rageval.server import serve
+    path = args.config or os.environ.get('RAGEVAL_CONFIG') or 'rageval.yaml'
+    serve(_cfg(args), path, port=args.port, open_browser=not args.no_browser)
+
+
 # ── OpenRouter helpers ───────────────────────────────────────────────────────
 
 def _or_client(args):
@@ -323,6 +330,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_synth)
 
     sub.add_parser('review').set_defaults(fn=cmd_review)
+
+    p = sub.add_parser('serve', help='local web UI')
+    p.add_argument('--port', type=int, default=8765)
+    p.add_argument('--no-browser', action='store_true')
+    p.set_defaults(fn=cmd_serve)
 
     orp = sub.add_parser('or', help='OpenRouter helpers').add_subparsers(dest='or_cmd', required=True)
     p = orp.add_parser('models')

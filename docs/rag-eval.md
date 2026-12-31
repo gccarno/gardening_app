@@ -50,6 +50,19 @@ uv run rageval -c evals/garden/rageval.yaml agreement <run-id>              # pa
 uv run rageval -c evals/garden/rageval.yaml pairwise baseline:v1 <run-id>   # A/B preference, order-swapped
 ```
 
+### Web UI
+
+```bash
+uv run --extra evaluation rageval -c evals/garden/rageval.yaml serve   # opens http://127.0.0.1:8765/
+```
+
+The web UI is a local server (standard library only, loopback only). It reads and writes the same files as the CLI, so you can switch between the two freely.
+
+- **Runs:** every run with its pass rates. Click a run to open a trace view, with a filterable item list on the left (failed criterion, category, errors, judges disagree, search; `j`/`k` to move). The right side shows the question, reference, must-include facts, the answer, tool calls, latency/tokens/cost, each judge's verdicts and reasoning, deterministic metrics and the retrieved contexts.
+- **Label:** blind labelling (`label`), with no judge output shown. Use Yes/No/Skip per criterion (`y`/`n`/`s`, `Enter` saves, `Backspace` undoes). A progress bar tracks the seeded sample, and a Calibrate button runs `calibrate`.
+- **Review golden:** the pending `synth` candidates (`review`). It shows the full source passage beside multi-line editable fields, with Accept or Reject.
+- **Jobs:** starts `run`, `judge`, `report`, `agreement`, `baseline`, `compare` and `calibrate` in the background, one at a time, with a live log.
+
 Each run writes `evals/garden/runs/<run-id>/` (gitignored): `manifest.json`,
 `records.jsonl`, `judgments.jsonl`, `summary.json`, `report.md`/`report.html`, and
 `compare.md`/`.html` after a compare.

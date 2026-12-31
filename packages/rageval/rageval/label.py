@@ -49,6 +49,13 @@ def _show(item, rec, out: Callable[[str], None]) -> None:
     out(f'--- ANSWER ---\n{wrap(rec.response.answer)}')
 
 
+def save_label(cfg, item, rec, verdicts: dict, note: str = '', labeler: str = '') -> HumanLabel:
+    lab = HumanLabel(item_id=item.id, answer_hash=rec.answer_hash, verdicts=verdicts,
+                     labeler=labeler, note=note, ts=datetime.now(UTC).isoformat(), record=asdict(rec))
+    append_jsonl(cfg.labels_path, lab)
+    return lab
+
+
 def label_run(cfg, run_dir, n: int = 50, seed: int = 0, labeler: str = '',
               ask: Callable[[str], str] = input, out: Callable[[str], None] = print) -> int:
     todo = sample_for_labelling(cfg, run_dir, n, seed)
@@ -70,9 +77,7 @@ def label_run(cfg, run_dir, n: int = 50, seed: int = 0, labeler: str = '',
                 return done
             verdicts[c] = {'y': True, 'n': False}.get(a)
         note = ask('  note (optional): ').strip()
-        append_jsonl(cfg.labels_path, HumanLabel(
-            item_id=item.id, answer_hash=rec.answer_hash, verdicts=verdicts, labeler=labeler,
-            note=note, ts=datetime.now(UTC).isoformat(), record=asdict(rec)))
+        save_label(cfg, item, rec, verdicts, note, labeler)
         done += 1
     out(f'saved {done} labels')
     return done

@@ -99,6 +99,34 @@ def synth(chunks: Iterable[dict], client, model: str, n: int, out_path, seed: in
     return written
 
 
+def apply_review(cands: list[dict], idx: int, action: str, edits: dict | None,
+                 candidates_path, golden_path, golden_ids: set[str] | None = None) -> dict:
+    """Accept (optionally with ``edits`` to the item) or reject candidate ``idx``,
+    append accepted items to the golden set and save the candidates file."""
+    if action not in ('accept', 'reject'):
+        raise ValueError(f'unknown review action: {action}')
+    c = cands[idx]
+    if c.get('status') != 'pending':
+        raise ValueError(f"candidate {idx} is {c.get('status')}, not pending")
+    it = c['item']
+    for key, val in (edits or {}).items():
+        if key in ('question', 'reference_answer', 'category') and str(val).strip():
+            it[key] = str(val).strip()
+        elif key == 'must_include' and val:
+            it[key] = [str(f).strip() for f in val if str(f).strip()]
+    if action == 'accept':
+        if golden_ids is None:
+            golden_ids = {g.id for g in read_jsonl(golden_path, GoldenItem)}
+        if it['id'] not in golden_ids:
+            append_jsonl(golden_path, it)
+            golden_ids.add(it['id'])
+        c['status'] = 'accepted'
+    else:
+        c['status'] = 'rejected'
+    write_jsonl(candidates_path, cands)
+    return c
+
+
 def review(candidates_path, golden_path, ask: Callable[[str], str] = input,
            out: Callable[[str], None] = print) -> tuple[int, int]:
     """Accept / edit / reject pending candidates. Status is saved after every
@@ -106,9 +134,10 @@ def review(candidates_path, golden_path, ask: Callable[[str], str] = input,
     cands = read_jsonl(candidates_path)
     golden_ids = {g.id for g in read_jsonl(golden_path, GoldenItem)}
     accepted = rejected = 0
-    pending = [c for c in cands if c['status'] == 'pending']
+    pending = [i for i, c in enumerate(cands) if c['status'] == 'pending']
     out(f'{len(pending)} pending. a = accept, e = edit, r = reject, q = quit')
-    for c in pending:
+    for idx in pending:
+        c = cands[idx]
         it = c['item']
         out('=' * 100)
         out(f"SOURCE ({c.get('source')}):\n{textwrap.fill(c['passage'][:1500], 100)}")
@@ -119,23 +148,18 @@ def review(candidates_path, golden_path, ask: Callable[[str], str] = input,
             a = ask('[a/e/r/q] ').strip().lower()
         if a == 'q':
             break
+        edits = {}
         if a == 'e':
             for key in ('question', 'reference_answer', 'category'):
-                new = ask(f'  {key} (enter = keep): ').strip()
-                if new:
-                    it[key] = new
+                edits[key] = ask(f'  {key} (enter = keep): ').strip()
             facts = ask('  must_include, separated by ";" (enter = keep): ').strip()
             if facts:
-                it['must_include'] = [f.strip() for f in facts.split(';') if f.strip()]
+                edits['must_include'] = facts.split(';')
             a = 'a'
+        apply_review(cands, idx, 'accept' if a == 'a' else 'reject', edits,
+                     candidates_path, golden_path, golden_ids)
         if a == 'a':
-            if it['id'] not in golden_ids:
-                append_jsonl(golden_path, it)
-                golden_ids.add(it['id'])
-            c['status'] = 'accepted'
             accepted += 1
-        elif a == 'r':
-            c['status'] = 'rejected'
+        else:
             rejected += 1
-        write_jsonl(candidates_path, cands)
     return accepted, rejected
