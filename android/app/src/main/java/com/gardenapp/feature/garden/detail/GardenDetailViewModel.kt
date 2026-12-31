@@ -19,6 +19,12 @@ import javax.inject.Inject
 data class GardenDetailUiState(
     val garden: Garden? = null,
     val weather: WeatherData? = null,
+    /** Why weather failed to load, shown on the card instead of a guess. */
+    val weatherError: String? = null,
+    /** Backend said no_location: the garden has no coordinates yet. */
+    val needsLocation: Boolean = false,
+    val isSavingZip: Boolean = false,
+    val zipError: String? = null,
     val isLoading: Boolean = false,
     val isWeatherLoading: Boolean = false,
     val isBulkCaring: Boolean = false,
@@ -67,10 +73,11 @@ class GardenDetailViewModel @Inject constructor(
     /**
      * After a ZIP code is saved the server finds its city, zone and frost dates in the
      * background, and the garden has no latitude until then. Gives up after 24 seconds.
+     * Returns false if no location was found.
      */
-    private suspend fun awaitZipLookup(gardenId: Int) {
-        val garden = _uiState.value.garden ?: return
-        if (garden.zipCode == null || garden.latitude != null) return
+    private suspend fun awaitZipLookup(gardenId: Int): Boolean {
+        val garden = _uiState.value.garden ?: return false
+        if (garden.zipCode == null || garden.latitude != null) return garden.latitude != null
         _uiState.value = _uiState.value.copy(isWeatherLoading = true)
         repeat(8) {
             delay(3_000)
@@ -78,15 +85,22 @@ class GardenDetailViewModel @Inject constructor(
             if (fresh?.latitude != null) {
                 _uiState.value = _uiState.value.copy(garden = fresh)
                 loadWeather(gardenId)
-                return
+                return true
             }
         }
         _uiState.value = _uiState.value.copy(isWeatherLoading = false)
+        return false
     }
 
     private suspend fun loadWeather(gardenId: Int) {
-        val weather = (repository.getWeather(gardenId) as? NetworkResult.Success)?.data
-        _uiState.value = _uiState.value.copy(weather = weather, isWeatherLoading = false)
+        val result = repository.getWeather(gardenId)
+        val failure = result as? NetworkResult.Error
+        _uiState.value = _uiState.value.copy(
+            weather = (result as? NetworkResult.Success)?.data,
+            weatherError = failure?.let { f -> f.code?.let { "HTTP $it: ${f.message}" } ?: f.message },
+            needsLocation = failure?.message?.contains("no_location") == true,
+            isWeatherLoading = false,
+        )
     }
 
     fun bulkCare(action: String) {
@@ -107,6 +121,32 @@ class GardenDetailViewModel @Inject constructor(
                 else -> Unit
             }
             _uiState.value = _uiState.value.copy(isBulkCaring = false)
+        }
+    }
+
+    /** Save a ZIP, wait for the server to find its location, then reload the weather. */
+    fun saveZip(zip: String) {
+        val gardenId = gardenId ?: return
+        val trimmed = zip.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSavingZip = true, zipError = null)
+            when (val r = repository.updateGarden(gardenId, mapOf("zip_code" to trimmed))) {
+                is NetworkResult.Success -> {
+                    _uiState.value = _uiState.value.copy(garden = r.data)
+                    if (r.data.latitude != null) {
+                        loadWeather(gardenId)
+                    } else if (!awaitZipLookup(gardenId)) {
+                        _uiState.value = _uiState.value.copy(
+                            zipError = "Couldn't find a location for ZIP $trimmed",
+                        )
+                    }
+                }
+                is NetworkResult.Error ->
+                    _uiState.value = _uiState.value.copy(zipError = r.message)
+                else -> Unit
+            }
+            _uiState.value = _uiState.value.copy(isSavingZip = false)
         }
     }
 

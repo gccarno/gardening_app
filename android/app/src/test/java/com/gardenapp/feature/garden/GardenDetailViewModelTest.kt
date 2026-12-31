@@ -72,6 +72,45 @@ class GardenDetailViewModelTest {
     }
 
     @Test
+    fun `saving a zip waits for the lookup instead of calling it unknown`() = runTest(dispatcher) {
+        val noZip = pending.copy(zipCode = null)
+        coEvery { repository.getGarden(3) } returnsMany
+            listOf(noZip, pending, located).map { NetworkResult.Success(it) }
+        coEvery { repository.getWeather(3) } returnsMany
+            listOf(NetworkResult.Error("no_location", 404), NetworkResult.Success(weather))
+        coEvery { repository.updateGarden(3, mapOf("zip_code" to "10001")) } returns NetworkResult.Success(pending)
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.needsLocation)
+
+        vm.saveZip(" 10001 ")
+        advanceTimeBy(4_000)
+        assertTrue("the lookup is still running", vm.uiState.value.isSavingZip)
+        assertEquals(null, vm.uiState.value.zipError)
+        advanceUntilIdle()
+
+        assertEquals(weather, vm.uiState.value.weather)
+        assertEquals(null, vm.uiState.value.zipError)
+        assertFalse(vm.uiState.value.needsLocation)
+        assertFalse(vm.uiState.value.isSavingZip)
+    }
+
+    @Test
+    fun `saving a zip that is never found says so`() = runTest(dispatcher) {
+        coEvery { repository.getGarden(3) } returns NetworkResult.Success(pending.copy(zipCode = null))
+        coEvery { repository.getWeather(3) } returns NetworkResult.Error("no_location", 404)
+        coEvery { repository.updateGarden(3, any()) } returns NetworkResult.Success(pending.copy(zipCode = "00000"))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.saveZip("00000")
+        advanceUntilIdle()
+
+        assertEquals("Couldn't find a location for ZIP 00000", vm.uiState.value.zipError)
+        assertFalse(vm.uiState.value.isSavingZip)
+    }
+
+    @Test
     fun `slow weather does not hold up the garden`() = runTest(dispatcher) {
         coEvery { repository.getGarden(3) } returns NetworkResult.Success(located)
         coEvery { repository.getWeather(3) } coAnswers { awaitCancellation() }

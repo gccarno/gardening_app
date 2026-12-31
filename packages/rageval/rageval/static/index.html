@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rageval</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%232f6b3f%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f6f6f3; --panel: #fff; --ink: #1d1f1c; --muted: #6b6f68; --line: #e2e2dc;
+    --accent: #2f6b3f; --accent-soft: #e5efe6; --pass: #2f7d46; --pass-bg: #e3f2e7;
+    --fail: #b3362f; --fail-bg: #f9e4e2; --na: #8a8d86; --na-bg: #efefeb; --warn: #9a6400; --warn-bg: #fbf0d9;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.5 system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 24px; padding: 0 20px; height: 48px;
+           background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header .brand { font-weight: 700; letter-spacing: .02em; }
+  header .brand small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+  nav a { color: var(--muted); text-decoration: none; padding: 13px 2px; margin-right: 18px; border-bottom: 2px solid transparent; }
+  nav a.on { color: var(--ink); border-bottom-color: var(--accent); }
+  header .status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  main { padding: 20px; max-width: 1500px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 18px 0 8px; }
+  .sub { color: var(--muted); margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.click:hover td { background: #fafaf7; cursor: pointer; }
+  button, .btn { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line);
+                 background: var(--panel); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap; }
+  button:hover, .btn:hover { border-color: #c9c9c1; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--fail); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.sm, .btn.sm { padding: 2px 8px; font-size: 12px; }
+  input, select, textarea { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  textarea { width: 100%; resize: vertical; }
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .chip { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 12px; line-height: 20px; white-space: nowrap; }
+  .chip.pass { background: var(--pass-bg); color: var(--pass); }
+  .chip.fail { background: var(--fail-bg); color: var(--fail); }
+  .chip.na { background: var(--na-bg); color: var(--na); }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); }
+  .muted { color: var(--muted); } .mono { font-family: var(--mono); font-size: 12.5px; }
+  .pre { white-space: pre-wrap; word-wrap: break-word; }
+  .ctx { font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; background: #fafaf7; border: 1px solid var(--line);
+         border-radius: 6px; padding: 10px; max-height: 360px; overflow: auto; }
+  details { border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; background: var(--panel); }
+  details > summary { padding: 6px 10px; cursor: pointer; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: '\25B8'; color: var(--muted); margin-right: 6px; }
+  details[open] > summary::before { content: '\25BE'; }
+  details > .body { padding: 0 10px 10px; }
+  .answer { background: var(--accent-soft); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; }
+  .split { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+  .list { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; max-height: calc(100vh - 190px); overflow: auto; position: sticky; top: 64px; }
+  .list .it { padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .list .it:hover { background: #fafaf7; }
+  .list .it.on { background: var(--accent-soft); }
+  .list .it .q { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+  .verdict { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .verdict .name { width: 170px; font-weight: 600; }
+  .verdict .def { color: var(--muted); font-size: 12.5px; flex: 1; }
+  .seg button { min-width: 64px; }
+  .seg button.on.y { background: var(--pass); border-color: var(--pass); color: #fff; }
+  .seg button.on.n { background: var(--fail); border-color: var(--fail); color: #fff; }
+  .seg button.on.s { background: var(--na); border-color: var(--na); color: #fff; }
+  .verdict.cur { background: #fbfbf2; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .log { font-family: var(--mono); font-size: 12px; background: #1d1f1c; color: #e7e7e2; border-radius: 8px; padding: 10px 12px;
+         height: 420px; overflow: auto; white-space: pre-wrap; }
+  #toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; z-index: 50; }
+  .toast { background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 8px;
+           max-width: 460px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+  .toast.err { background: var(--fail); }
+  .kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1000px) { .split, .grid2 { grid-template-columns: 1fr; } .list { position: static; max-height: 300px; } }
+  mark { background: #fff1a8; padding: 0 1px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">rageval<small id="cfgname"></small></div>
+  <nav>
+    <a href="#/runs" data-tab="runs">Runs</a>
+    <a href="#/label" data-tab="label">Label</a>
+    <a href="#/review" data-tab="review">Review golden</a>
+    <a href="#/jobs" data-tab="jobs">Jobs</a>
+  </nav>
+  <div class="status" id="jobstatus"></div>
+</header>
+<main id="view"></main>
+
+<script>
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = x => x == null ? '<span class="muted">–</span>' : (100 * x).toFixed(0) + '%';
+const num = (x, d = 0) => x == null ? '–' : Number(x).toFixed(d);
+const view = $('#view');
+let CFG = null;
+let cleanup = [];          // per-view teardown (timers, key handlers)
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const d = await r.json().catch(() => ({error: r.statusText}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+function toast(msg, err = false) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (err ? ' err' : '');
+  t.textContent = msg;
+  let box = $('#toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  box.appendChild(t);
+  setTimeout(() => t.remove(), err ? 7000 : 2500);
+}
+function onKey(fn) {
+  const h = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    fn(e);
+  };
+  document.addEventListener('keydown', h);
+  cleanup.push(() => document.removeEventListener('keydown', h));
+}
+function every(ms, fn) { const t = setInterval(fn, ms); cleanup.push(() => clearInterval(t)); }
+
+function chip(v, label) {
+  const cls = v === true ? 'pass' : v === false ? 'fail' : 'na';
+  const mark = v === true ? '✓' : v === false ? '✗' : '–';
+  return `<span class="chip ${cls}" title="${esc(label)}: ${v === true ? 'pass' : v === false ? 'fail' : 'n/a'}">${mark} ${esc(short(label))}</span>`;
+}
+const SHORT = {faithful: 'faithful', correct: 'correct', complete: 'complete', relevant: 'relevant', appropriate_refusal: 'refusal'};
+const short = c => SHORT[c] || c;
+
+async function startJob(cmd, args = {}) {
+  try {
+    const j = await api('/api/jobs', {cmd, args});
+    toast(`started: ${cmd} ${Object.values(args).filter(Boolean).join(' ')}`);
+    jobBadge();
+    location.hash = '#/jobs/' + j.id;
+  } catch (e) { toast(e.message, true); }
+}
+
+// ── Runs list ───────────────────────────────────────────────────────────────
+async function viewRuns() {
+  view.innerHTML = '<h1>Runs</h1><div class="sub">Loading…</div>';
+  const runs = await api('/api/runs');
+  const crit = CFG.criteria;
+  const extra = ['retrieval_recall', 'fact_coverage', 'tool_selection'].filter(m => runs.some(r => r.metrics[m] != null));
+  const sel = new Set();
+  view.innerHTML = `
+    <h1>Runs</h1>
+    <div class="sub">Judge columns are panel-majority pass rates. Click a run to inspect its traces.
+      Pick two runs to compare (first = baseline).</div>
+    <div class="card" style="padding:0;overflow:auto">
+    <table>
+      <thead><tr><th></th><th>Run</th><th>Adapter / model</th><th>Started</th><th class="num">n</th>
+        ${crit.map(c => `<th class="num">${esc(short(c))}</th>`).join('')}
+        ${extra.map(m => `<th class="num">${esc(m.replace('_', ' '))}</th>`).join('')}
+        <th class="num">errors</th><th class="num">p50 ms</th><th>Actions</th></tr></thead>
+      <tbody>${runs.map(r => `
+        <tr class="click" data-id="${esc(r.id)}">
+          <td><input type="checkbox" class="pick" data-id="${esc(r.id)}"></td>
+          <td><b>${esc(r.id)}</b>${r.baseline ? ' <span class="chip warn">baseline</span>' : ''}</td>
+          <td>${esc(r.adapter)}<div class="muted mono">${esc(r.model || '')}</div></td>
+          <td class="muted">${esc((r.started_at || '').slice(0, 16).replace('T', ' '))}</td>
+          <td class="num">${r.n_records ?? ''}</td>
+          ${crit.map(c => `<td class="num">${pct(r.metrics['judge_' + c])}</td>`).join('')}
+          ${extra.map(m => `<td class="num">${pct(r.metrics[m])}</td>`).join('')}
+          <td class="num">${r.ops ? r.ops.errors : '–'}</td>
+          <td class="num">${r.ops ? num(r.ops.latency_ms_p50) : '–'}</td>
+          <td><div class="row" style="flex-wrap:nowrap;gap:4px">
+            <a class="btn sm" href="#/label/${encodeURIComponent(r.id)}">Label</a>
+            <button class="sm" data-job="judge">Judge</button>
+            <button class="sm" data-job="report">Report</button>
+            ${r.has_report ? `<a class="btn sm" target="_blank" href="/files/${encodeURIComponent(r.id)}/report.html">report ↗</a>` : ''}
+            ${r.has_compare ? `<a class="btn sm" target="_blank" href="/files/${encodeURIComponent(r.id)}/compare.html">compare ↗</a>` : ''}
+          </div></td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>
+    <div class="row"><button class="primary" id="cmp" disabled>Compare selected</button>
+      <span class="muted" id="cmpinfo">select 2 runs</span>
+      <span style="margin-left:auto"></span><a class="btn" href="#/jobs">New run…</a></div>`;
+  if (!runs.length) view.querySelector('tbody').innerHTML = '<tr><td colspan="20" class="muted">No runs yet. Start one from Jobs.</td></tr>';
+  $$('tr.click', view).forEach(tr => tr.addEventListener('click', e => {
+    if (e.target.closest('input,button,a')) return;
+    location.hash = '#/runs/' + encodeURIComponent(tr.dataset.id);
+  }));
+  $$('button[data-job]', view).forEach(b => b.addEventListener('click', () =>
+    startJob(b.dataset.job, {run: b.closest('tr').dataset.id})));
+  const order = [];
+  $$('.pick', view).forEach(cb => cb.addEventListener('change', () => {
+    const id = cb.dataset.id;
+    if (cb.checked) order.push(id); else order.splice(order.indexOf(id), 1);
+    $('#cmp').disabled = order.length !== 2;
+    $('#cmpinfo').textContent = order.length === 2 ? `baseline ${order[0]} → candidate ${order[1]}` : 'select 2 runs';
+  }));
+  $('#cmp').addEventListener('click', () => startJob('compare', {baseline: order[0], candidate: order[1]}));
+}
+
+// ── Run trace view ──────────────────────────────────────────────────────────
+async function viewRun(id) {
+  view.innerHTML = `<h1>${esc(id)}</h1><div class="sub">Loading traces…</div>`;
+  const [data, sum] = await Promise.all([api(`/api/runs/${encodeURIComponent(id)}/items`), api(`/api/runs/${encodeURIComponent(id)}`)]);
+  const crit = data.criteria;
+  const items = data.items;
+  const cats = [...new Set(items.map(x => x.item?.category).filter(Boolean))].sort();
+  const m = sum.manifest, s = sum.summary;
+  const state = {crit: '', cat: '', errors: false, disagree: false, q: '', cur: null};
+
+  const disagrees = x => crit.some(c => {
+    const vs = x.judgments.filter(j => j.current && !j.error).map(j => j.verdicts[c]).filter(v => v != null);
+    return vs.includes(true) && vs.includes(false);
+  });
+  const matches = x => {
+    if (state.crit && !(x.panel && x.panel[state.crit] === false)) return false;
+    if (state.cat && x.item?.category !== state.cat) return false;
+    if (state.errors && !x.record.response.error) return false;
+    if (state.disagree && !disagrees(x)) return false;
+    if (state.q) {
+      const hay = (x.record.item_id + ' ' + x.record.question + ' ' + x.record.response.answer).toLowerCase();
+      if (!hay.includes(state.q.toLowerCase())) return false;
+    }
+    return true;
+  };
+
+  view.innerHTML = `
+    <div class="row" style="justify-content:space-between">
+      <div><h1>${esc(id)}</h1>
+        <div class="sub">${esc(m.adapter)} · ${esc(m.describe?.llm_model || '')} · ${items.length} items ·
+          started ${esc((m.started_at || '').slice(0, 16).replace('T', ' '))} · git ${esc(m.git_sha || '?')}</div></div>
+      <div class="row"><a class="btn" href="#/label/${encodeURIComponent(id)}">Label this run</a>
+        <button id="jj">Judge</button><button id="jr">Report</button>
+        <a class="btn" href="#/runs">← Runs</a></div>
+    </div>
+    ${s ? `<div class="card row" style="gap:18px">
+      ${crit.map(c => `<div><div class="muted" style="font-size:12px">${esc(short(c))}</div><b>${pct(s.metrics['judge_' + c]?.mean)}</b>
+        <span class="muted" style="font-size:12px">n=${s.metrics['judge_' + c]?.n ?? 0}</span></div>`).join('')}
+      <div><div class="muted" style="font-size:12px">errors</div><b>${s.ops?.errors ?? '–'}</b></div>
+      <div><div class="muted" style="font-size:12px">latency p50</div><b>${num(s.ops?.latency_ms_p50)} ms</b></div>
+      <div><div class="muted" style="font-size:12px">calibration</div><b>${esc(s.calibration_status)}</b></div>
+    </div>` : `<div class="card muted">No summary yet. Click Report to compute it.</div>`}
+    <div class="filters">
+      <input id="fq" placeholder="Search question / answer / id" style="width:260px">
+      <select id="fc"><option value="">any verdict</option>${crit.map(c => `<option value="${c}">failed: ${esc(short(c))}</option>`).join('')}</select>
+      <select id="fcat"><option value="">all categories</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select>
+      <label><input type="checkbox" id="fe"> errors</label>
+      <label><input type="checkbox" id="fd"> judges disagree</label>
+      <span class="muted" id="fcount"></span>
+      <span class="muted" style="margin-left:auto"><span class="kbd">j</span>/<span class="kbd">k</span> next/prev</span>
+    </div>
+    <div class="split"><div class="list" id="ilist"></div><div id="idetail"></div></div>`;
+  $('#jj').onclick = () => startJob('judge', {run: id});
+  $('#jr').onclick = () => startJob('report', {run: id});
+
+  const renderList = () => {
+    const vis = items.filter(matches);
+    $('#fcount').textContent = `${vis.length} / ${items.length}`;
+    $('#ilist').innerHTML = vis.map(x => `
+      <div class="it ${x.record.item_id === state.cur ? 'on' : ''}" data-id="${esc(x.record.item_id)}">
+        <div class="row" style="gap:4px;justify-content:space-between"><span class="mono muted">${esc(x.record.item_id)}</span>
+          ${x.record.response.error ? '<span class="chip fail">error</span>' : ''}${x.label ? '<span class="chip warn">labelled</span>' : ''}</div>
+        <div class="q">${esc(x.record.question)}</div>
+        <div class="row" style="gap:3px;margin-top:3px">${x.panel ? x.applicable.map(c => chip(x.panel[c], c)).join('') : '<span class="muted" style="font-size:12px">not judged</span>'}</div>
+      </div>`).join('') || '<div class="it muted">Nothing matches.</div>';
+    $$('.it[data-id]', $('#ilist')).forEach(el => el.onclick = () => select(el.dataset.id));
+    if (!vis.some(x => x.record.item_id === state.cur) && vis.length) select(vis[0].record.item_id);
+  };
+  const select = itemId => {
+    state.cur = itemId;
+    $$('.it', $('#ilist')).forEach(el => el.classList.toggle('on', el.dataset.id === itemId));
+    $('.it.on', $('#ilist'))?.scrollIntoView({block: 'nearest'});
+    renderDetail(items.find(x => x.record.item_id === itemId));
+  };
+  const renderDetail = x => {
+    const it = x.item || {}, r = x.record, resp = r.response;
+    const ans = (resp.answer || '').toLowerCase();
+    const judges = x.judgments.filter(j => j.current), old = x.judgments.filter(j => !j.current);
+    const metrics = Object.entries(x.metrics).filter(([k]) => !k.startsWith('judge_'));
+    $('#idetail').innerHTML = `
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><span class="mono muted">${esc(r.item_id)}</span>
+          <span>${esc(it.category || '')}${it.answerable === false ? ' <span class="chip warn">unanswerable by design</span>' : ''}
+          ${(it.tags || []).map(t => `<span class="chip na">${esc(t)}</span>`).join(' ')}</span></div>
+        <h2 style="margin-top:6px">${esc(r.question)}</h2>
+        ${it.reference_answer ? `<label class="f">Reference answer</label><div class="pre">${esc(it.reference_answer)}</div>` : ''}
+        ${it.must_include?.length ? `<label class="f">Must include <span class="muted">(✓ = appears verbatim in the answer)</span></label>
+          <div class="row" style="gap:6px">${it.must_include.map(f => `<span class="chip ${ans.includes(f.toLowerCase()) ? 'pass' : 'na'}">${ans.includes(f.toLowerCase()) ? '✓' : '?'} ${esc(f)}</span>`).join('')}</div>` : ''}
+        <label class="f">Answer</label>
+        ${resp.error ? `<div class="chip fail" style="white-space:normal">${esc(resp.error)}</div>` : ''}
+        <div class="answer">${esc(resp.answer)}</div>
+        <div class="row muted" style="font-size:12px;margin-top:8px;gap:16px">
+          <span>latency ${num(resp.latency_ms)} ms</span>
+          ${Object.entries(resp.stage_latency_ms || {}).map(([k, v]) => `<span>${esc(k)} ${num(v)} ms</span>`).join('')}
+          <span>tokens ${resp.prompt_tokens ?? '–'} + ${resp.completion_tokens ?? '–'}</span>
+          ${resp.cost_usd != null ? `<span>$${Number(resp.cost_usd).toFixed(5)}</span>` : ''}
+          <span class="mono">${esc(resp.model || '')}</span>
+        </div>
+        ${resp.tool_calls?.length ? `<label class="f">Tool calls</label><div class="row" style="gap:6px">${resp.tool_calls.map(t => `<span class="chip na mono">${esc(t)}</span>`).join('')}</div>` : ''}
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">Judges ${x.panel ? '' : '<span class="muted" style="font-weight:400">— not judged by the current panel</span>'}</h2>
+        ${judges.length ? `<table><thead><tr><th>Judge</th>${crit.map(c => `<th>${esc(short(c))}</th>`).join('')}</tr></thead><tbody>
+          ${x.panel ? `<tr><td><b>Panel majority</b></td>${crit.map(c => `<td>${x.applicable.includes(c) ? chip(x.panel[c], c) : '<span class="muted">n/a</span>'}</td>`).join('')}</tr>` : ''}
+          ${judges.map(j => `<tr><td class="mono">${esc(j.judge)}${j.error ? ` <span class="chip fail">${esc(j.error)}</span>` : ''}</td>
+            ${crit.map(c => `<td>${x.applicable.includes(c) ? chip(j.verdicts[c], c) : ''}</td>`).join('')}</tr>`).join('')}
+          ${x.label ? `<tr><td><b>Your label</b></td>${crit.map(c => `<td>${x.applicable.includes(c) ? chip(x.label.verdicts[c], c) : ''}</td>`).join('')}</tr>` : ''}
+        </tbody></table>
+        ${judges.map(j => `<details><summary><span class="mono">${esc(j.judge)}</span> reasoning
+          <span class="muted" style="font-size:12px">${esc(j.served_model || '')} · ${num(j.latency_ms)} ms</span></summary>
+          <div class="body pre">${esc(j.reasoning || '(none)')}</div></details>`).join('')}` : '<div class="muted">No judgments for this answer.</div>'}
+        ${x.label?.note ? `<label class="f">Your note</label><div class="pre">${esc(x.label.note)}</div>` : ''}
+        ${old.length ? `<details><summary class="muted">${old.length} judgment(s) from an older panel or rubric</summary><div class="body">
+          ${old.map(j => `<div class="mono" style="margin-top:6px">${esc(j.judge)}</div><div class="row" style="gap:3px">${crit.map(c => chip(j.verdicts[c], c)).join('')}</div><div class="pre muted">${esc(j.reasoning)}</div>`).join('')}</div></details>` : ''}
+      </div>
+      ${metrics.length ? `<div class="card"><h2 style="margin-top:0">Deterministic metrics</h2><dl class="kv">
+        ${metrics.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v == null ? '<span class="muted">–</span>' : num(v, 2)}</dd>`).join('')}</dl></div>` : ''}
+      <div class="card"><h2 style="margin-top:0">Retrieved contexts (${resp.contexts.length})</h2>
+        ${resp.contexts.map((c, i) => `<details ${i < 2 ? 'open' : ''}><summary>#${i + 1}
+          <b>${esc(c.source || '?')}</b> <span class="muted mono" style="font-size:12px">score ${c.score == null ? '–' : num(c.score, 3)}
+          · ${esc((c.id || '').slice(0, 12))}${(it.relevant_sources || []).includes(c.id) ? '</span> <span class="chip pass">relevant source' : ''}</span></summary>
+          <div class="body"><div class="ctx">${esc(c.text)}</div></div></details>`).join('') || '<div class="muted">No contexts retrieved.</div>'}
+      </div>`;
+  };
+
+  const bind = (sel, key, ev = 'input', get = el => el.value) =>
+    $(sel).addEventListener(ev, e => { state[key] = get(e.target); renderList(); });
+  bind('#fq', 'q'); bind('#fc', 'crit', 'change'); bind('#fcat', 'cat', 'change');
+  bind('#fe', 'errors', 'change', el => el.checked); bind('#fd', 'disagree', 'change', el => el.checked);
+  onKey(e => {
+    if (e.key !== 'j' && e.key !== 'k') return;
+    const vis = items.filter(matches).map(x => x.record.item_id);
+    const i = vis.indexOf(state.cur) + (e.key === 'j' ? 1 : -1);
+    if (i >= 0 && i < vis.length) select(vis[i]);
+  });
+  renderList();
+}
+
+// ── Labelling ───────────────────────────────────────────────────────────────
+async function viewLabelPick() {
+  const runs = (await api('/api/runs')).filter(r => r.n_records);
+  view.innerHTML = `<h1>Label answers</h1>
+    <div class="sub">Blind labelling for judge calibration. You grade a fixed, seeded sample of a run's answers without
+      seeing any judge verdicts. Then <b>Calibrate</b> measures how far each judge agrees with you.</div>
+    <div class="card"><table><thead><tr><th>Run</th><th>Adapter</th><th class="num">records</th><th></th></tr></thead><tbody>
+    ${runs.map(r => `<tr><td><b>${esc(r.id)}</b></td><td>${esc(r.adapter)}</td><td class="num">${r.n_records}</td>
+      <td><a class="btn sm primary" style="color:#fff" href="#/label/${encodeURIComponent(r.id)}">Label →</a></td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+async function viewLabel(id) {
+  const n = +(localStorage.getItem('rageval.label.n') || 50);
+  view.innerHTML = `<h1>Label ${esc(id)}</h1><div class="sub">Loading…</div>`;
+  const q = await api(`/api/label/${encodeURIComponent(id)}?n=${n}&seed=0`);
+  const labeler = localStorage.getItem('rageval.labeler') || CFG.labeler || '';
+  const head = `
+    <div class="row" style="justify-content:space-between">
+      <div><h1>Label ${esc(id)}</h1>
+        <div class="sub">Blind: judge verdicts are hidden. ${q.n_labels} labels saved in total · calibration: <b>${esc(q.calibration_status)}</b></div></div>
+      <div class="row"><label class="muted">labeler <input id="lab" value="${esc(labeler)}" style="width:120px"></label>
+        <label class="muted">sample size <input id="ln" type="number" min="1" value="${n}" style="width:70px"></label>
+        <button id="calib">Calibrate</button></div>
+    </div>
+    <div class="row" style="margin-bottom:14px"><div class="bar" style="flex:1"><div style="width:${q.total ? 100 * q.done / q.total : 0}%"></div></div>
+      <span class="muted">${q.done} / ${q.total} labelled</span></div>`;
+  if (!q.items.length) {
+    view.innerHTML = head + `<div class="card"><h2 style="margin-top:0">This sample is fully labelled 🎉</h2>
+      <p>Run <b>Calibrate</b> to score the judges against your labels, or raise the sample size to label more.</p></div>`;
+  } else {
+    const x = q.items[0];
+    const verdicts = Object.fromEntries(x.applicable.map(c => [c, undefined]));
+    view.innerHTML = head + `
+      <div class="grid2">
+        <div>
+          <div class="card">
+            <div class="row" style="justify-content:space-between"><span class="mono muted">${esc(x.item.id)}</span>
+              <span>${esc(x.item.category)}${x.item.answerable ? '' : ' <span class="chip warn">unanswerable by design</span>'}</span></div>
+            <h2 style="margin-top:6px">${esc(x.item.question)}</h2>
+            ${x.item.reference_answer ? `<label class="f">Reference answer</label><div class="pre">${esc(x.item.reference_answer)}</div>` : ''}
+            ${x.item.must_include.length ? `<label class="f">Must include</label><ul style="margin:0;padding-left:20px">${x.item.must_include.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+            <label class="f">Answer</label><div class="answer">${esc(x.answer)}</div>
+            ${x.tool_calls.length ? `<label class="f">Tool calls</label><div class="row" style="gap:6px">${x.tool_calls.map(t => `<span class="chip na mono">${esc(t)}</span>`).join('')}</div>` : ''}
+          </div>
+          <div class="card">
+            <h2 style="margin-top:0">Your verdict</h2>
+            <div class="muted" style="font-size:12px;margin-bottom:4px">Keys: <span class="kbd">y</span> yes · <span class="kbd">n</span> no ·
+              <span class="kbd">s</span> skip (fills the highlighted criterion) · <span class="kbd">Enter</span> save &amp; next ·
+              <span class="kbd">Backspace</span> undo</div>
+            <div id="verdicts"></div>
+            <label class="f">Note (optional)</label><textarea id="note" rows="2"></textarea>
+            <div class="row" style="margin-top:10px"><button class="primary" id="save">Save &amp; next</button>
+              <span class="muted" id="saveinfo"></span></div>
+          </div>
+        </div>
+        <div class="card"><h2 style="margin-top:0">Retrieved contexts (${x.contexts.length})</h2>
+          ${x.contexts.map((c, i) => `<details ${i < 3 ? 'open' : ''}><summary>#${i + 1} <b>${esc(c.source || '?')}</b>
+            <span class="muted mono" style="font-size:12px">score ${c.score == null ? '–' : num(c.score, 3)}</span></summary>
+            <div class="body"><div class="ctx">${esc(c.text)}</div></div></details>`).join('') || '<div class="muted">No contexts retrieved.</div>'}
+        </div>
+      </div>`;
+    const renderV = () => {
+      const cur = x.applicable.find(c => verdicts[c] === undefined);
+      $('#verdicts').innerHTML = x.applicable.map(c => `
+        <div class="verdict ${c === cur ? 'cur' : ''}"><div class="name">${esc(c)}</div>
+          <div class="def">${esc(CFG.criteria_defs[c] || '')}</div>
+          <div class="seg row" style="gap:4px;flex-wrap:nowrap">
+            ${[['y', true, 'Yes'], ['n', false, 'No'], ['s', null, 'Skip']].map(([k, v, t]) =>
+              `<button class="${k} ${verdicts[c] === v ? 'on' : ''}" data-c="${c}" data-k="${k}">${t}</button>`).join('')}
+          </div></div>`).join('') || '<div class="muted">No criteria apply to this item.</div>';
+      $$('#verdicts button').forEach(b => b.onclick = () => { verdicts[b.dataset.c] = {y: true, n: false, s: null}[b.dataset.k]; renderV(); });
+      const left = x.applicable.filter(c => verdicts[c] === undefined).length;
+      $('#saveinfo').textContent = left ? `${left} criterion(s) left (unset = skipped)` : 'ready';
+    };
+    const save = async () => {
+      $('#save').disabled = true;
+      const v = Object.fromEntries(Object.entries(verdicts).map(([c, val]) => [c, val === undefined ? null : val]));
+      try {
+        await api(`/api/label/${encodeURIComponent(id)}`, {item_id: x.item.id, answer_hash: x.answer_hash, verdicts: v,
+          note: $('#note').value, labeler: $('#lab').value});
+        toast('saved');
+        viewLabel(id);
+      } catch (e) { toast(e.message, true); $('#save').disabled = false; }
+    };
+    renderV();
+    $('#save').onclick = save;
+    onKey(e => {
+      const k = e.key.toLowerCase();
+      const cur = x.applicable.find(c => verdicts[c] === undefined);
+      if ('yns'.includes(k) && k.length === 1 && cur) { verdicts[cur] = {y: true, n: false, s: null}[k]; renderV(); e.preventDefault(); }
+      else if (k === 'backspace') {
+        const last = [...x.applicable].reverse().find(c => verdicts[c] !== undefined);
+        if (last) { verdicts[last] = undefined; renderV(); e.preventDefault(); }
+      } else if (k === 'enter') { e.preventDefault(); save(); }
+    });
+  }
+  $('#lab').onchange = e => localStorage.setItem('rageval.labeler', e.target.value);
+  $('#ln').onchange = e => { localStorage.setItem('rageval.label.n', Math.max(1, +e.target.value || 50)); viewLabel(id); };
+  $('#calib').onclick = () => startJob('calibrate');
+}
+
+// ── Golden review ───────────────────────────────────────────────────────────
+async function viewReview() {
+  const d = await api('/api/candidates');
+  const show = localStorage.getItem('rageval.review.show') || 'pending';
+  const rows = d.rows.filter(r => show === 'all' || r.status === show);
+  const c = d.counts;
+  view.innerHTML = `
+    <h1>Review golden candidates</h1>
+    <div class="sub">Synthetic questions only reach the golden set (${d.golden_n} items) after you accept them. Edit anything before accepting:
+      the reference answer must be supported by the passage, and the must-include facts should be short and checkable.</div>
+    <div class="row" style="margin-bottom:12px">
+      ${['pending', 'accepted', 'rejected', 'all'].map(s => `<button class="sm ${s === show ? 'primary' : ''}" data-show="${s}">${s} ${s === 'all' ? '' : `(${c[s] || 0})`}</button>`).join('')}
+    </div>
+    <div id="cands">${rows.length ? '' : `<div class="card muted">No ${show} candidates.${show === 'pending' ? ' Generate more with <span class="mono">rageval synth</span>.' : ''}</div>`}</div>`;
+  $$('button[data-show]').forEach(b => b.onclick = () => { localStorage.setItem('rageval.review.show', b.dataset.show); viewReview(); });
+  $('#cands').innerHTML += rows.map(r => {
+    const it = r.item, pending = r.status === 'pending';
+    return `<div class="card" data-idx="${r.idx}">
+      <div class="row" style="justify-content:space-between"><span class="mono muted">${esc(it.id)} · ${esc(r.generator || '')}</span>
+        <span class="chip ${r.status === 'accepted' ? 'pass' : r.status === 'rejected' ? 'fail' : 'warn'}">${esc(r.status)}</span></div>
+      <div class="grid2" style="margin-top:8px">
+        <div><label class="f" style="margin-top:0">Source passage — ${esc(r.source || '?')}</label><div class="ctx" style="max-height:440px">${esc(r.passage)}</div></div>
+        <div>
+          <label class="f" style="margin-top:0">Question</label><textarea rows="2" data-k="question" ${pending ? '' : 'disabled'}>${esc(it.question)}</textarea>
+          <label class="f">Reference answer</label><textarea rows="5" data-k="reference_answer" ${pending ? '' : 'disabled'}>${esc(it.reference_answer)}</textarea>
+          <label class="f">Must-include facts (one per line)</label><textarea rows="4" data-k="must_include" ${pending ? '' : 'disabled'}>${esc(it.must_include.join('\n'))}</textarea>
+          <label class="f">Category</label><input data-k="category" value="${esc(it.category)}" ${pending ? '' : 'disabled'}>
+          ${pending ? `<div class="row" style="margin-top:12px"><button class="primary" data-act="accept">Accept</button>
+            <button class="danger" data-act="reject">Reject</button></div>` : ''}
+        </div>
+      </div></div>`;
+  }).join('');
+  $$('#cands button[data-act]').forEach(b => b.onclick = async () => {
+    const card = b.closest('.card');
+    const val = k => $(`[data-k="${k}"]`, card).value;
+    const edits = {question: val('question'), reference_answer: val('reference_answer'), category: val('category'),
+      must_include: val('must_include').split('\n').map(s => s.trim()).filter(Boolean)};
+    try {
+      await api(`/api/candidates/${card.dataset.idx}`, {action: b.dataset.act, edits});
+      toast(b.dataset.act === 'accept' ? 'accepted → golden.jsonl' : 'rejected');
+      viewReview();
+    } catch (e) { toast(e.message, true); }
+  });
+}
+
+// ── Jobs ────────────────────────────────────────────────────────────────────
+async function viewJobs(jid) {
+  const [runs, jobs] = await Promise.all([api('/api/runs'), api('/api/jobs')]);
+  const opts = runs.map(r => `<option>${esc(r.id)}</option>`).join('');
+  const cur = jid || jobs[0]?.id;
+  view.innerHTML = `
+    <h1>Jobs</h1><div class="sub">Runs rageval CLI commands in the background, one at a time (they share the free-model budget).
+      Output streams below.</div>
+    <div class="grid2">
+      <div>
+        <div class="card"><h2 style="margin-top:0">New run</h2>
+          <div class="row">
+            <label class="muted">adapter <select id="ja">${CFG.adapters.map(a => `<option ${a === CFG.default_adapter ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
+            <label class="muted">limit <input id="jl" type="number" min="1" placeholder="all" style="width:70px"></label>
+            <label class="muted">resume run id <input id="jid" placeholder="(new)" style="width:160px"></label>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <label><input type="checkbox" id="jnj"> skip judging</label>
+            <label><input type="checkbox" id="jre"> retry errors</label>
+            <button class="primary" id="jrun" style="margin-left:auto">Start run</button></div>
+        </div>
+        <div class="card"><h2 style="margin-top:0">On an existing run</h2>
+          <div class="row"><select id="jrr">${opts}</select>
+            <button data-c="judge">Judge</button><button data-c="report">Report</button><button data-c="agreement">Agreement</button></div>
+          <div class="row" style="margin-top:8px"><input id="jbn" placeholder="baseline name, e.g. v1" style="width:180px"><button id="jbase">Save as baseline</button></div>
+        </div>
+        <div class="card"><h2 style="margin-top:0">Compare (regression gate)</h2>
+          <div class="row"><label class="muted">baseline <select id="jcb">${opts}</select></label>
+            <label class="muted">candidate <select id="jcc">${opts}</select></label><button id="jcmp">Compare</button></div>
+        </div>
+        <div class="card"><div class="row"><b>Calibration</b><span class="muted">judges vs your labels</span><button id="jcal" style="margin-left:auto">Calibrate</button></div></div>
+      </div>
+      <div>
+        <div class="card" style="padding:0">${jobs.length ? `<table><thead><tr><th>#</th><th>Command</th><th>Status</th><th></th></tr></thead><tbody>
+          ${jobs.map(j => `<tr class="click ${j.id === cur ? 'on' : ''}" data-j="${j.id}"><td>${j.id}</td><td class="mono">${esc(j.argv.join(' '))}</td>
+            <td>${j.running ? '<span class="chip warn">running</span>' : j.returncode === 0 ? '<span class="chip pass">done</span>' : `<span class="chip fail">exit ${j.returncode}</span>`}</td>
+            <td>${j.running ? `<button class="sm danger" data-stop="${j.id}">Stop</button>` : ''}</td></tr>`).join('')}
+          </tbody></table>` : '<div class="muted" style="padding:12px">No jobs yet.</div>'}</div>
+        ${cur ? `<div class="log" id="log"></div><div class="row" style="margin-top:8px" id="logactions"></div>` : ''}
+      </div>
+    </div>`;
+  const sel = $('#jcc'); if (sel && runs[0]) sel.value = runs[0].id;
+  const base = $('#jcb'); if (base) base.value = (runs.find(r => r.baseline) || runs[1] || runs[0] || {}).id || '';
+  $('#jrun').onclick = () => startJob('run', {adapter: $('#ja').value, limit: $('#jl').value || null, run_id: $('#jid').value.trim() || null,
+    no_judge: $('#jnj').checked, retry_errors: $('#jre').checked});
+  $$('button[data-c]').forEach(b => b.onclick = () => startJob(b.dataset.c, {run: $('#jrr').value}));
+  $('#jbase').onclick = () => startJob('baseline', {run: $('#jrr').value, name: $('#jbn').value.trim()});
+  $('#jcmp').onclick = () => startJob('compare', {baseline: $('#jcb').value, candidate: $('#jcc').value});
+  $('#jcal').onclick = () => startJob('calibrate');
+  $$('tr[data-j]').forEach(tr => tr.onclick = e => { if (!e.target.closest('button')) location.hash = '#/jobs/' + tr.dataset.j; });
+  $$('button[data-stop]').forEach(b => b.onclick = async () => { await api(`/api/jobs/${b.dataset.stop}/stop`, {}); viewJobs(cur); });
+  if (!cur) return;
+  let wasRunning = null;
+  const poll = async () => {
+    const j = await api(`/api/jobs/${cur}?tail=2000`);
+    const log = $('#log'); if (!log) return;
+    const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+    log.textContent = `$ rageval ${j.argv.join(' ')}\n` + j.log.join('\n');
+    if (atBottom) log.scrollTop = log.scrollHeight;
+    if (wasRunning && !j.running) { jobBadge(); toast(`job ${j.id} finished (exit ${j.returncode})`, j.returncode !== 0); viewJobs(cur); return; }
+    wasRunning = j.running;
+    const runArg = j.cmd !== 'run' && j.cmd !== 'calibrate' && j.argv[1];
+    $('#logactions').innerHTML = !j.running && runArg ? `<a class="btn" href="#/runs/${encodeURIComponent(j.cmd === 'compare' ? j.argv[2] : runArg)}">Open run →</a>
+      ${j.cmd === 'compare' ? `<a class="btn" target="_blank" href="/files/${encodeURIComponent(j.argv[2])}/compare.html">Compare report ↗</a>` : ''}` : '';
+  };
+  await poll();
+  every(1000, poll);
+}
+
+// ── Router ──────────────────────────────────────────────────────────────────
+async function route() {
+  cleanup.forEach(f => f()); cleanup = [];
+  const [tab, arg] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  $$('nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === (tab || 'runs')));
+  window.scrollTo(0, 0);
+  try {
+    if (tab === 'label') await (arg ? viewLabel(arg) : viewLabelPick());
+    else if (tab === 'review') await viewReview();
+    else if (tab === 'jobs') await viewJobs(arg ? +arg : null);
+    else if (tab === 'runs' && arg) await viewRun(arg);
+    else await viewRuns();
+  } catch (e) {
+    view.innerHTML = `<div class="card"><b>Error:</b> ${esc(e.message)}</div>`;
+  }
+}
+
+async function jobBadge() {
+  try {
+    const jobs = await api('/api/jobs');
+    const r = jobs.find(j => j.running);
+    $('#jobstatus').innerHTML = r ? `<a href="#/jobs/${r.id}">⏳ ${esc(r.cmd)} running</a>` : '';
+  } catch { /* server gone */ $('#jobstatus').textContent = 'server not reachable'; }
+}
+
+(async () => {
+  CFG = await api('/api/config');
+  $('#cfgname').textContent = CFG.name;
+  document.title = `rageval · ${CFG.name}`;
+  window.addEventListener('hashchange', route);
+  setInterval(jobBadge, 3000); jobBadge();
+  route();
+})();
+</script>
+</body>
+</html>
