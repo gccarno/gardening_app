@@ -1,6 +1,9 @@
 package com.gardenapp.core.network
 
 import android.util.Log
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
 
 sealed class NetworkResult<out T> {
@@ -9,12 +12,17 @@ sealed class NetworkResult<out T> {
     data object Loading : NetworkResult<Nothing>()
 }
 
+/** FastAPI wraps its message as {"detail": "..."}; anything else is shown as it came. */
+private fun errorDetail(body: String): String = runCatching {
+    Json.parseToJsonElement(body).jsonObject.getValue("detail").jsonPrimitive.content
+}.getOrDefault(body)
+
 /** Map an exception to a NetworkResult.Error, preserving the HTTP status code. */
 fun Exception.toNetworkError(tag: String = "Network"): NetworkResult.Error {
     Log.e(tag, "request failed", this)
     return when (this) {
         is HttpException -> NetworkResult.Error(
-            message = response()?.errorBody()?.string()?.take(200) ?: message(),
+            message = response()?.errorBody()?.string()?.let(::errorDetail)?.take(200) ?: message(),
             code = code(),
         )
         else -> NetworkResult.Error(message ?: "Network error")

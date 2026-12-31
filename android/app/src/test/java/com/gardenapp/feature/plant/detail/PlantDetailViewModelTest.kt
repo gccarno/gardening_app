@@ -5,13 +5,16 @@ import com.gardenapp.core.database.entities.Cached
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.PlantDetail
 import com.gardenapp.core.network.NetworkResult
+import com.gardenapp.feature.garden.GardenRepository
 import com.gardenapp.feature.plant.PlantRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -29,6 +32,7 @@ class PlantDetailViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private lateinit var repository: PlantRepository
+    private val gardens = mockk<GardenRepository> { every { gardens } returns flowOf(emptyList()) }
 
     private val cached = PlantDetail(id = 4, name = "Tomato", status = "growing")
     private val fresh = PlantDetail(id = 4, name = "Tomato", status = "harvested")
@@ -46,7 +50,7 @@ class PlantDetailViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel() =
-        PlantDetailViewModel(SavedStateHandle(mapOf("plantId" to 4)), repository)
+        PlantDetailViewModel(SavedStateHandle(mapOf("plantId" to 4)), repository, gardens)
 
     @Test
     fun `the cached plant is on screen before the network answers`() = runTest(dispatcher) {
@@ -96,7 +100,7 @@ class PlantDetailViewModelTest {
     @Test
     fun `changing status bypasses the TTL so the edit is never hidden`() = runTest(dispatcher) {
         coEvery { repository.setStatus(4, "harvested") } returns
-            NetworkResult.Success(Plant(id = 4, name = "Tomato"))
+            NetworkResult.Success(Unit)
 
         val vm = viewModel()
         advanceUntilIdle()

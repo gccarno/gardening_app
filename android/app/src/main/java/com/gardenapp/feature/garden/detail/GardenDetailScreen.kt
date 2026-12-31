@@ -45,6 +45,15 @@ fun GardenDetailScreen(
         uiState.bulkCareMessage?.let { snackbarHostState.showSnackbar(it); viewModel.dismissBulkCareMessage() }
     }
 
+    uiState.clearPreview?.let { plants ->
+        ClearGardenDialog(
+            gardenName = uiState.garden?.name.orEmpty(),
+            plants = plants,
+            onConfirm = viewModel::clearGarden,
+            onDismiss = viewModel::dismissClearDialog,
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -148,7 +157,7 @@ fun GardenDetailScreen(
                             )
                             WeatherWidget(weather = weather)
                         } ?: run {
-                            if (!uiState.isLoading) {
+                            if (!uiState.isWeatherLoading || uiState.isSavingZip) {
                                 WeatherProblemCard(
                                     needsLocation = uiState.needsLocation,
                                     error = uiState.weatherError,
@@ -160,6 +169,15 @@ fun GardenDetailScreen(
                                 )
                             }
                         }
+
+                        OutlinedButton(
+                            onClick = viewModel::openClearDialog,
+                            enabled = !uiState.isClearing,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (uiState.isClearing) "One moment…" else "Clear garden for next season") }
 
                         Spacer(Modifier.height(16.dp))
                     }

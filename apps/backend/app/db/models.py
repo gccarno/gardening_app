@@ -314,6 +314,8 @@ class Task(Base):
     plant_id  = Column(Integer, ForeignKey('plant.id'), nullable=True, index=True)
     garden_id = Column(Integer, ForeignKey('garden.id'), nullable=True, index=True)
     bed_id    = Column(Integer, ForeignKey('garden_bed.id'), nullable=True, index=True)
+    # Made by the app, so sending the same new one twice can't add it twice.
+    client_key = Column(String(36), nullable=True, unique=True, index=True)
 
     def __repr__(self):
         return f'<Task {self.title}>'
@@ -536,6 +538,8 @@ class JournalEntry(Base):
     tags       = Column(Text, nullable=True)        # JSON array of strings
     image_filename = Column(String(200), nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    # Made by the app, so sending the same new one twice can't add it twice.
+    client_key = Column(String(36), nullable=True, unique=True, index=True)
 
     garden = relationship('Garden', backref='journal_entries', lazy=True)
     plant  = relationship('Plant', backref='journal_entries', lazy=True)

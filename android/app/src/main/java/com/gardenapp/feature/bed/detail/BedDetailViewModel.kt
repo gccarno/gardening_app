@@ -13,7 +13,10 @@ import com.gardenapp.core.model.LibraryListEntry
 import com.gardenapp.core.model.MoistureCheckin
 import com.gardenapp.core.model.PlantObservation
 import com.gardenapp.core.model.RotationWarnings
+import com.gardenapp.core.model.WateringUndo
 import com.gardenapp.core.network.NetworkResult
+import com.gardenapp.core.offline.wateringChange
+import com.gardenapp.core.offline.with
 import com.gardenapp.core.util.DateUtil
 import java.time.LocalDate
 import com.gardenapp.feature.bed.BedRepository
@@ -58,6 +61,7 @@ data class BedDetailUiState(
     val observations: List<PlantObservation> = emptyList(),
     val healthScore: HealthScore? = null,
     val obsLoading: Boolean = false,
+    val obsUnavailable: Boolean = false,
     // Observation add form
     val showObsForm: Boolean = false,
     val obsType: String = "healthy",
@@ -68,6 +72,8 @@ data class BedDetailUiState(
     // Soil moisture check-ins, newest first
     val moistureCheckins: List<MoistureCheckin> = emptyList(),
     val isSavingMoisture: Boolean = false,
+    val isWatering: Boolean = false,
+    val wateringUndo: WateringUndo? = null,   // set while [message] offers to undo
 )
 
 @HiltViewModel
@@ -95,13 +101,7 @@ class BedDetailViewModel @Inject constructor(
         viewModelScope.launch {
             Log.d(TAG, "loadGrid bedId=$bedId")
             // Paint whatever is on disk before going near the network.
-            repository.cachedBedGrid(bedId)?.let { cached ->
-                _uiState.value = _uiState.value.copy(
-                    bed = cached.value.bed,
-                    placed = cached.value.placed,
-                    gridFetchedAt = cached.fetchedAt,
-                )
-            }
+            showCachedGrid()
             _uiState.value = _uiState.value.copy(
                 isLoading = true, error = null, refreshFailed = false,
             )
@@ -129,6 +129,16 @@ class BedDetailViewModel @Inject constructor(
             }
             loadRotationWarnings()
             loadMoistureCheckins()
+        }
+    }
+
+    private suspend fun showCachedGrid() {
+        repository.cachedBedGrid(bedId)?.let { cached ->
+            _uiState.value = _uiState.value.copy(
+                bed = cached.value.bed,
+                placed = cached.value.placed,
+                gridFetchedAt = cached.fetchedAt,
+            )
         }
     }
 
@@ -168,6 +178,53 @@ class BedDetailViewModel @Inject constructor(
         }
     }
 
+    fun waterBed() {
+        if (_uiState.value.isWatering) return
+        val today = DateUtil.formatDate(LocalDate.now())   // local date, not the server's UTC one
+        _uiState.value = _uiState.value.copy(isWatering = true)
+        viewModelScope.launch {
+            when (val r = repository.waterBed(bedId, today)) {
+                is NetworkResult.Success -> {
+                    val s = _uiState.value
+                    val watered = s.bed?.let {
+                        BedGridResponse(it, s.placed).with(listOf(wateringChange(bedId, it.name, today)))
+                    }
+                    _uiState.value = s.copy(
+                        bed = watered?.bed,
+                        placed = watered?.placed ?: s.placed,
+                        isWatering = false,
+                        message = when {
+                            r.data == null -> "Already watered today"
+                            r.data.queued -> "Bed watered. Sending when there's signal"
+                            else -> "Bed watered"
+                        },
+                        wateringUndo = r.data,
+                    )
+                    // The cache only holds what the server has accepted.
+                    if (r.data?.queued != true) persistGrid(_uiState.value.placed)
+                }
+                is NetworkResult.Error -> _uiState.value = _uiState.value.copy(
+                    isWatering = false,
+                    error = "Couldn't save that watering: ${r.message}",
+                )
+                else -> _uiState.value = _uiState.value.copy(isWatering = false)
+            }
+        }
+    }
+
+    fun undoWatering() {
+        val undo = _uiState.value.wateringUndo ?: return
+        _uiState.value = _uiState.value.copy(message = null, wateringUndo = null)
+        viewModelScope.launch {
+            when (val r = repository.undoWatering(bedId, undo)) {
+                is NetworkResult.Error -> _uiState.value = _uiState.value.copy(
+                    error = "Couldn't undo that watering: ${r.message}",
+                )
+                else -> loadGrid(force = true)   // the date before this one may be any plant's
+            }
+        }
+    }
+
     /** Keeps the cache in step with an edit the server has already accepted. */
     private suspend fun persistGrid(placed: List<GridPlant>) {
         val bed = _uiState.value.bed ?: return
@@ -196,7 +253,7 @@ class BedDetailViewModel @Inject constructor(
         val bp = plantAt(gridX, gridY)
         if (bp != null) {
             // Open care sheet
-            openCareSheet(bp.id)
+            openCareSheet(bp)
         } else {
             // Open plant picker
             _uiState.value = _uiState.value.copy(
@@ -264,7 +321,7 @@ class BedDetailViewModel @Inject constructor(
     }
 
     /**
-     * Checks crop rotation for the candidate before placing. On a conflict the user
+     * Checks crop rotation and poor neighbors for the candidate before placing. On a conflict the user
      * gets a confirm step (matching the web's pre-placement warning); otherwise the
      * plant goes straight in.
      */
@@ -337,9 +394,10 @@ class BedDetailViewModel @Inject constructor(
 
     // ── Care tracking sheet ──────────────────────────────────────────────────
 
-    private fun openCareSheet(bedPlantId: Int) {
+    private fun openCareSheet(plant: GridPlant) {
         viewModelScope.launch {
-            when (val r = repository.getBedPlant(bedPlantId)) {
+            // The bed came with the details, so this works without signal.
+            when (val r = plant.care?.let { NetworkResult.Success(it) } ?: repository.getBedPlant(plant.id)) {
                 is NetworkResult.Success -> {
                     val bp = r.data
                     _uiState.value = _uiState.value.copy(
@@ -353,8 +411,11 @@ class BedDetailViewModel @Inject constructor(
                         careTransplantDate = bp.transplantDate ?: "",
                         carePlantNotes = bp.plantNotes ?: "",
                     )
-                    loadObservations(bedPlantId)
+                    loadObservations(plant.id)
                 }
+                is NetworkResult.Error -> _uiState.value = _uiState.value.copy(
+                    error = "Couldn't open ${plant.plantName}: ${r.message}",
+                )
                 else -> Unit
             }
         }
@@ -388,27 +449,36 @@ class BedDetailViewModel @Inject constructor(
     fun saveCare() {
         val bp = _uiState.value.careSheetPlant ?: return
         val s = _uiState.value
+        // Only what changed, so a newer value from elsewhere isn't overwritten.
+        val changed = listOf(
+            Triple("last_watered", bp.lastWatered, s.careLastWatered),
+            Triple("last_fertilized", bp.lastFertilized, s.careLastFertilized),
+            Triple("last_harvest", bp.lastHarvest, s.careLastHarvest),
+            Triple("health_notes", bp.healthNotes, s.careHealthNotes),
+            Triple("stage", bp.stage, s.careStage),
+            Triple("planted_date", bp.plantedDate, s.carePlantedDate),
+            Triple("transplant_date", bp.transplantDate, s.careTransplantDate),
+            Triple("plant_notes", bp.plantNotes, s.carePlantNotes),
+        ).filter { (_, old, new) -> (old ?: "") != new }
+            .associate { (key, _, new) -> key to new.ifBlank { null } }
+        if (changed.isEmpty()) return dismissCareSheet()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSavingCare = true)
-            val r = repository.saveCare(
-                bp.id,
-                lastWatered = s.careLastWatered.takeIf { it.isNotBlank() },
-                lastFertilized = s.careLastFertilized.takeIf { it.isNotBlank() },
-                lastHarvest = s.careLastHarvest.takeIf { it.isNotBlank() },
-                healthNotes = s.careHealthNotes.takeIf { it.isNotBlank() },
-                stage = s.careStage.takeIf { it.isNotBlank() },
-                plantedDate = s.carePlantedDate.takeIf { it.isNotBlank() },
-                transplantDate = s.careTransplantDate.takeIf { it.isNotBlank() },
-                plantNotes = s.carePlantNotes.takeIf { it.isNotBlank() },
-            )
+            val r = repository.saveCare(bp, changed)
             _uiState.value = when (r) {
                 is NetworkResult.Error -> _uiState.value.copy(
                     isSavingCare = false, error = r.message ?: "Could not save care",
                 )
                 else -> _uiState.value.copy(
-                    isSavingCare = false, careSheetPlant = null, message = "Care saved",
+                    isSavingCare = false, careSheetPlant = null,
+                    message = if ((r as? NetworkResult.Success)?.data == null) {
+                        "Care saved. Sending when there's signal"
+                    } else "Care saved",
                 )
             }
+            showCachedGrid()
+            // The bed shows when it was last watered.
+            if (r !is NetworkResult.Error && "last_watered" in changed) loadGrid(force = true)
         }
     }
 
@@ -421,17 +491,17 @@ class BedDetailViewModel @Inject constructor(
             showObsForm = false,
         )
     }
-    fun dismissMessage() { _uiState.value = _uiState.value.copy(message = null) }
+    fun dismissMessage() { _uiState.value = _uiState.value.copy(message = null, wateringUndo = null) }
     fun dismissError() { _uiState.value = _uiState.value.copy(error = null) }
 
     // ── Observations ─────────────────────────────────────────────────────────
 
     private fun loadObservations(bedPlantId: Int) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(obsLoading = true)
+            _uiState.value = _uiState.value.copy(obsLoading = true, obsUnavailable = false)
             when (val r = repository.getObservations(bedPlantId)) {
                 is NetworkResult.Success -> _uiState.value = _uiState.value.copy(observations = r.data, obsLoading = false)
-                else -> _uiState.value = _uiState.value.copy(obsLoading = false)
+                else -> _uiState.value = _uiState.value.copy(obsLoading = false, obsUnavailable = true)
             }
             when (val r = repository.getHealthScore(bedPlantId)) {
                 is NetworkResult.Success -> _uiState.value = _uiState.value.copy(healthScore = r.data)

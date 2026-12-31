@@ -17,15 +17,23 @@ import com.gardenapp.core.model.LibraryListResponse
 import com.gardenapp.core.model.MoistureCheckin
 import com.gardenapp.core.model.PlantObservation
 import com.gardenapp.core.model.RotationWarnings
+import com.gardenapp.core.model.WateringUndo
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
 import com.gardenapp.core.network.toNetworkError
+import com.gardenapp.core.offline.Outbox
+import com.gardenapp.core.offline.careChange
+import com.gardenapp.core.offline.wateringChange
+import com.gardenapp.core.offline.with
+import com.gardenapp.core.util.DateUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,6 +43,7 @@ class BedRepository @Inject constructor(
     private val bedDao: BedDao,
     private val cacheDao: CacheDao,
     private val json: Json,
+    private val outbox: Outbox,
 ) {
     val beds: Flow<List<Bed>> = bedDao.getAllBeds().map { list -> list.map { it.toBed() } }
 
@@ -44,7 +53,7 @@ class BedRepository @Inject constructor(
     suspend fun refreshBeds(gardenId: Int): NetworkResult<List<Bed>> = try {
         Log.d(TAG, "refreshBeds gardenId=$gardenId")
         val fresh = api.getBeds(gardenId)
-        bedDao.upsertBeds(fresh.map { it.toEntity() })
+        bedDao.replaceBedsForGarden(gardenId, fresh.map { it.toEntity() })
         Log.d(TAG, "refreshBeds ok count=${fresh.size}")
         NetworkResult.Success(fresh)
     } catch (e: Exception) {
@@ -105,12 +114,13 @@ class BedRepository @Inject constructor(
 
     /** Local only, so the grid can be on screen before the network is touched. */
     suspend fun cachedBedGrid(bedId: Int): Cached<BedGridResponse>? =
-        cacheDao.getBedGrid(bedId)?.let { row ->
-            Cached(
-                withContext(Dispatchers.Default) { json.decodeFromString(row.data) },
-                row.fetchedAt,
-            )
-        }
+        cacheDao.getBedGrid(bedId)?.let { decode(it) }
+
+    private suspend fun decode(row: BedGridCacheEntity) = Cached(
+        withContext(Dispatchers.Default) { json.decodeFromString<BedGridResponse>(row.data) }
+            .with(outbox.waiting.first()),
+        row.fetchedAt,
+    )
 
     suspend fun refreshBedGrid(
         bedId: Int,
@@ -119,17 +129,13 @@ class BedRepository @Inject constructor(
         val row = cacheDao.getBedGrid(bedId)
         if (!force && row != null && !row.isStale(GRID_TTL_MS)) {
             Log.d(TAG, "refreshBedGrid bedId=$bedId served from cache")
-            NetworkResult.Success(
-                Cached(
-                    withContext(Dispatchers.Default) { json.decodeFromString(row.data) },
-                    row.fetchedAt,
-                )
-            )
+            NetworkResult.Success(decode(row))
         } else {
             Log.d(TAG, "refreshBedGrid bedId=$bedId")
             val result = api.getBedGrid(bedId)
             Log.d(TAG, "refreshBedGrid ok bed='${result.bed.name}' placed=${result.placed.size}")
-            NetworkResult.Success(Cached(result, cacheBedGrid(bedId, result)))
+            val now = cacheBedGrid(bedId, result)
+            NetworkResult.Success(Cached(result.with(outbox.waiting.first()), now))
         }
     } catch (e: Exception) {
         Log.e(TAG, "refreshBedGrid error: ${e::class.simpleName}: ${e.message}")
@@ -188,38 +194,34 @@ class BedRepository @Inject constructor(
     }
 
     /**
-     * Only non-null values are sent. The backend writes exactly the keys present in
-     * the body, so omitting a field leaves it untouched.
+     * Marks every plant in the bed as watered on [date]. Null when it already was.
+     * Without signal this is kept and sent later, and still succeeds.
      */
-    suspend fun saveCare(
-        bedPlantId: Int,
-        lastWatered: String? = null,
-        lastFertilized: String? = null,
-        lastHarvest: String? = null,
-        healthNotes: String? = null,
-        stage: String? = null,
-        plantedDate: String? = null,
-        transplantDate: String? = null,
-        plantNotes: String? = null,
-    ): NetworkResult<Unit> =
-        try {
-            Log.d(TAG, "saveCare bedPlantId=$bedPlantId")
-            val body = mutableMapOf<String, Any?>()
-            lastWatered?.let { body["last_watered"] = it }
-            lastFertilized?.let { body["last_fertilized"] = it }
-            lastHarvest?.let { body["last_harvest"] = it }
-            healthNotes?.let { body["health_notes"] = it }
-            stage?.let { body["stage"] = it }
-            plantedDate?.let { body["planted_date"] = it }
-            transplantDate?.let { body["transplant_date"] = it }
-            plantNotes?.let { body["plant_notes"] = it }
-            api.updateBedPlantCare(bedPlantId, body)
-            Log.d(TAG, "saveCare ok")
+    suspend fun waterBed(bedId: Int, date: String): NetworkResult<WateringUndo?> {
+        val r = outbox.water(wateringChange(bedId, bedDao.getBed(bedId)?.name ?: "Bed", date))
+        if (r is NetworkResult.Success && r.data?.queued != true) cacheDao.deleteBedGrid(bedId)
+        return r
+    }
+
+    suspend fun undoWatering(bedId: Int, undo: WateringUndo): NetworkResult<Unit> = try {
+        if (undo.queued) {
+            if (outbox.cancel(wateringChange(bedId, "", undo.date).key)) NetworkResult.Success(Unit)
+            else NetworkResult.Error("it has already been sent")
+        } else {
+            api.undoWaterBed(bedId, undo)
+            cacheDao.deleteBedGrid(bedId)
             NetworkResult.Success(Unit)
-        } catch (e: Exception) {
-            Log.e(TAG, "saveCare error: ${e::class.simpleName}: ${e.message}")
-            NetworkResult.Error(e.message ?: "Care save failed")
         }
+    } catch (e: Exception) {
+        e.toNetworkError(TAG)
+    }
+
+    /**
+     * The backend writes exactly the keys in [fields]; a null value clears one.
+     * Null when there was no signal and it will be sent later.
+     */
+    suspend fun saveCare(plant: BedPlantDetail, fields: Map<String, String?>): NetworkResult<Unit?> =
+        outbox.setCare(careChange(plant, fields, DateUtil.formatDate(LocalDate.now())))
 
     // ── Library search for plant picker ──────────────────────────────────────
 

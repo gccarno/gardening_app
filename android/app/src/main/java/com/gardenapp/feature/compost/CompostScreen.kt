@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gardenapp.core.model.CompostBin
+import com.gardenapp.core.ui.theme.textColorOn
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -202,7 +203,7 @@ private fun CompostBinCard(
                             bin.stage,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                            color = textColorOn(color),
                         )
                     }
                 }

@@ -49,7 +49,13 @@ data class PlantDetailCacheEntity(
     fun isStale(ttlMillis: Long): Boolean = System.currentTimeMillis() - fetchedAt > ttlMillis
 }
 
-/** Key/value for the small scalars: default garden id, tip of the day. */
+/** `cache_meta` keys holding a garden's watering advice for one day. */
+const val WATERING_PREFIX = "watering:"
+
+/** `cache_meta` keys holding the first page of a garden's journal. */
+const val JOURNAL_PREFIX = "journal:"
+
+/** Key/value for the small things: default garden id, tip of the day, watering advice. */
 @Entity(tableName = "cache_meta")
 data class CacheMetaEntity(
     @PrimaryKey @ColumnInfo(name = "cache_key") val key: String,

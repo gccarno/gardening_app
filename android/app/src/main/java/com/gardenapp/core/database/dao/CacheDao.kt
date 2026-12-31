@@ -13,6 +13,9 @@ interface CacheDao {
     @Query("SELECT * FROM dashboard_cache WHERE garden_id = :gardenId")
     suspend fun getDashboard(gardenId: Int): DashboardCacheEntity?
 
+    @Query("SELECT * FROM dashboard_cache")
+    suspend fun getDashboards(): List<DashboardCacheEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDashboard(cache: DashboardCacheEntity)
 
@@ -27,8 +30,14 @@ interface CacheDao {
     @Query("SELECT * FROM bed_grid_cache WHERE bed_id = :bedId")
     suspend fun getBedGrid(bedId: Int): BedGridCacheEntity?
 
+    @Query("SELECT * FROM bed_grid_cache")
+    suspend fun getBedGrids(): List<BedGridCacheEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBedGrid(cache: BedGridCacheEntity)
+
+    @Query("DELETE FROM bed_grid_cache WHERE bed_id = :bedId")
+    suspend fun deleteBedGrid(bedId: Int)
 
     @Query("DELETE FROM bed_grid_cache")
     suspend fun clearBedGrid()

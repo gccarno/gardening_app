@@ -26,7 +26,7 @@ class GardenListViewModel @Inject constructor(
     private val repository: GardenRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(GardenListUiState())
+    private val _uiState = MutableStateFlow(GardenListUiState(isRefreshing = true))
     val uiState: StateFlow<GardenListUiState> = _uiState.asStateFlow()
 
     init {
@@ -34,8 +34,6 @@ class GardenListViewModel @Inject constructor(
         repository.gardens
             .onEach { gardens -> _uiState.value = _uiState.value.copy(gardens = gardens) }
             .launchIn(viewModelScope)
-        // Then refresh from network
-        refresh()
     }
 
     fun refresh() {
@@ -52,8 +50,11 @@ class GardenListViewModel @Inject constructor(
     fun deleteGarden(id: Int) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(deletingId = id)
-            repository.deleteGarden(id)
-            _uiState.value = _uiState.value.copy(deletingId = null)
+            val failed = repository.deleteGarden(id) is NetworkResult.Error
+            _uiState.value = _uiState.value.copy(
+                deletingId = null,
+                error = if (failed) "Couldn't delete this garden" else null,
+            )
         }
     }
 

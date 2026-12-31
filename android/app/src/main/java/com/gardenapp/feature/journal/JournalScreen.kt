@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gardenapp.core.model.JournalEntry
+import com.gardenapp.core.offline.isUnsent
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -39,6 +40,7 @@ fun JournalScreen(
                 body = uiState.formBody,
                 date = uiState.formDate,
                 tags = uiState.formTags,
+                dateError = uiState.dateError,
                 isSaving = uiState.isSaving,
                 onTitleChange = viewModel::updateTitle,
                 onBodyChange = viewModel::updateBody,
@@ -167,7 +169,7 @@ private fun JournalEntryCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        formatEntryDate(entry.entryDate),
+                        formatEntryDate(entry.entryDate) + if (entry.isUnsent) " · Not sent yet" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -227,6 +229,7 @@ private fun JournalEntryForm(
     body: String,
     date: String,
     tags: String,
+    dateError: Boolean,
     isSaving: Boolean,
     onTitleChange: (String) -> Unit,
     onBodyChange: (String) -> Unit,
@@ -258,6 +261,10 @@ private fun JournalEntryForm(
             value = date,
             onValueChange = onDateChange,
             label = { Text("Date (YYYY-MM-DD)") },
+            isError = dateError,
+            supportingText = if (dateError) {
+                { Text("Enter a date like ${LocalDate.now()}") }
+            } else null,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )

@@ -3,17 +3,24 @@ package com.gardenapp.feature.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gardenapp.core.database.entities.Cached
+import com.gardenapp.core.model.BedWatering
 import com.gardenapp.core.model.DashboardData
+import com.gardenapp.core.model.DashboardTask
 import com.gardenapp.core.model.Garden
+import com.gardenapp.core.model.Task
+import com.gardenapp.core.model.WateringStatus
 import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.ApiService
 import com.gardenapp.core.network.NetworkResult
+import com.gardenapp.core.util.DateUtil
+import com.gardenapp.feature.bed.BedRepository
+import com.gardenapp.feature.task.TaskRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -24,9 +31,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class ChatMessage(val id: String, val role: String, val text: String)
+
+/** A one-off message; [undo] is offered as its action. */
+data class Notice(val text: String, val undo: (() -> Unit)? = null)
 
 data class DashboardUiState(
     val gardens: List<Garden> = emptyList(),
@@ -34,6 +45,11 @@ data class DashboardUiState(
     val dashboard: DashboardData? = null,
     val dashboardFetchedAt: Long? = null,
     val weather: WeatherData? = null,
+    // Today: null until the watering advice has loaded
+    val watering: WateringStatus? = null,
+    val busyBedIds: Set<Int> = emptySet(),
+    val busyTaskIds: Set<Int> = emptySet(),
+    val notice: Notice? = null,
     val isRefreshing: Boolean = false,
     val refreshFailed: Boolean = false,
     val error: String? = null,
@@ -52,6 +68,8 @@ data class DashboardUiState(
 class DashboardViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val api: ApiService,
+    private val bedRepository: BedRepository,
+    private val taskRepository: TaskRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -71,6 +89,8 @@ class DashboardViewModel @Inject constructor(
             .onEach { gardens -> _uiState.update { it.copy(gardens = gardens) } }
             .launchIn(viewModelScope)
         start()
+        // A new task gets its real id once sent, and only that can be ticked off.
+        viewModelScope.launch { repository.unsentTasks.drop(1).collect { onReturn() } }
     }
 
     /** Paints from disk first — no network in the critical path — then refreshes. */
@@ -147,6 +167,7 @@ class DashboardViewModel @Inject constructor(
                     dashboard = cached?.value,
                     dashboardFetchedAt = cached?.fetchedAt,
                     weather = null,
+                    watering = null,
                     isRefreshing = true,
                     error = null,
                     refreshFailed = false,
@@ -158,11 +179,14 @@ class DashboardViewModel @Inject constructor(
     }
 
     /** Dashboard + weather for one garden, in parallel. */
-    private suspend fun loadGarden(gardenId: Int, force: Boolean) = coroutineScope {
-        val dashJob = async { repository.refreshDashboard(gardenId, force) }
-        val weatherJob = async { repository.getWeather(gardenId) }
-        val dashResult = dashJob.await()
-        val weatherResult = weatherJob.await()
+    private suspend fun loadGarden(gardenId: Int, force: Boolean) {
+        // Weather lands on its own so a slow provider can't hold up the dashboard.
+        viewModelScope.launch {
+            val weather = (repository.getWeather(gardenId) as? NetworkResult.Success)?.data ?: return@launch
+            _uiState.update { if (it.selectedGardenId == gardenId) it.copy(weather = weather) else it }
+        }
+        viewModelScope.launch { loadWatering(gardenId) }
+        val dashResult = repository.refreshDashboard(gardenId, force)
         val dashboard = (dashResult as? NetworkResult.Success)?.data
 
         _uiState.update { state ->
@@ -171,7 +195,6 @@ class DashboardViewModel @Inject constructor(
                 // network must never blank a populated dashboard.
                 dashboard = dashboard?.value ?: state.dashboard,
                 dashboardFetchedAt = dashboard?.fetchedAt ?: state.dashboardFetchedAt,
-                weather = (weatherResult as? NetworkResult.Success)?.data ?: state.weather,
                 isRefreshing = false,
                 refreshFailed = dashResult is NetworkResult.Error,
                 // Only worth a full error screen when there is nothing to show;
@@ -180,6 +203,107 @@ class DashboardViewModel @Inject constructor(
                     ?.takeIf { state.dashboard == null },
             )
         }
+    }
+
+    // ── Today ────────────────────────────────────────────────────────────────
+
+    private suspend fun loadWatering(gardenId: Int) {
+        val watering = repository.getWatering(gardenId) ?: return
+        _uiState.update { if (it.selectedGardenId == gardenId) it.copy(watering = watering) else it }
+    }
+
+    /** Beds and tasks also change on other screens, so coming back reloads quietly. */
+    fun onReturn() {
+        val gardenId = _uiState.value.selectedGardenId ?: return
+        viewModelScope.launch { loadGarden(gardenId, force = true) }
+    }
+
+    fun waterBed(bed: BedWatering) {
+        if (bed.bedId in _uiState.value.busyBedIds) return
+        val gardenId = _uiState.value.selectedGardenId ?: return
+        _uiState.update { it.copy(busyBedIds = it.busyBedIds + bed.bedId) }
+        viewModelScope.launch {
+            val r = bedRepository.waterBed(bed.bedId, DateUtil.formatDate(LocalDate.now()))
+            val notice = when (r) {
+                is NetworkResult.Success -> Notice(
+                    "${bed.bedName} watered",
+                    undo = r.data?.let { undo ->
+                        {
+                            reverse(gardenId, { it.withBed(bed) }) { bedRepository.undoWatering(bed.bedId, undo) }
+                        }
+                    },
+                )
+                is NetworkResult.Error -> Notice("Couldn't save that watering: ${r.message}")
+                else -> null
+            }
+            _uiState.update { state ->
+                state.copy(
+                    busyBedIds = state.busyBedIds - bed.bedId,
+                    notice = notice,
+                    watering = if (r is NetworkResult.Success) {
+                        state.watering?.copy(beds = state.watering.beds.filter { it.bedId != bed.bedId })
+                    } else state.watering,
+                )
+            }
+        }
+    }
+
+    fun completeTask(task: DashboardTask) {
+        if (task.id in _uiState.value.busyTaskIds) return
+        val gardenId = _uiState.value.selectedGardenId ?: return
+        _uiState.update { it.copy(busyTaskIds = it.busyTaskIds + task.id) }
+        viewModelScope.launch {
+            val full = Task(id = task.id, title = task.title)
+            val r = taskRepository.setCompleted(full, true)
+            _uiState.update { state ->
+                state.copy(
+                    notice = if (r is NetworkResult.Error) {
+                        Notice("Couldn't complete that task: ${r.message}")
+                    } else {
+                        Notice("${task.title} done", undo = {
+                            reverse(gardenId, { it.withTask(task) }) { taskRepository.setCompleted(full, false) }
+                        })
+                    },
+                    // Gone even if the refresh below fails.
+                    dashboard = if (r is NetworkResult.Error) state.dashboard else state.dashboard?.let { dash ->
+                        dash.copy(upcomingTasks = dash.upcomingTasks.filter { it.id != task.id })
+                    },
+                )
+            }
+            // The server sends five tasks at a time; the next one takes this one's place.
+            if (r is NetworkResult.Success) loadGarden(gardenId, force = true)
+            _uiState.update { it.copy(busyTaskIds = it.busyTaskIds - task.id) }
+        }
+    }
+
+    /** [restore] puts the item back on screen, for when the reload can't. */
+    private fun reverse(
+        gardenId: Int,
+        restore: (DashboardUiState) -> DashboardUiState,
+        action: suspend () -> NetworkResult<*>,
+    ) {
+        viewModelScope.launch {
+            val r = action()
+            if (r is NetworkResult.Error) {
+                _uiState.update { it.copy(notice = Notice("Couldn't undo that: ${r.message}")) }
+            } else {
+                _uiState.update { if (it.selectedGardenId == gardenId) restore(it) else it }
+                loadGarden(gardenId, force = true)
+            }
+        }
+    }
+
+    private fun DashboardUiState.withBed(bed: BedWatering) =
+        copy(watering = watering?.let { w -> w.copy(beds = listOf(bed) + w.beds.filter { it.bedId != bed.bedId }) })
+
+    private fun DashboardUiState.withTask(task: DashboardTask) =
+        copy(dashboard = dashboard?.let { d ->
+            d.copy(upcomingTasks = listOf(task) + d.upcomingTasks.filter { it.id != task.id })
+        })
+
+    fun dismissNotice(shown: Notice) {
+        // Another one may have replaced it meanwhile.
+        _uiState.update { if (it.notice === shown) it.copy(notice = null) else it }
     }
 
     // ── Chat ─────────────────────────────────────────────────────────────────

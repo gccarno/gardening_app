@@ -10,16 +10,16 @@ from datetime import date, timedelta
 from typing import Optional
 
 import requests as http
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ..db.models import (Garden, GardenBed, GardenMember, Plant, Task, BedPlant, AppSetting, User,
+from ..db.models import (Garden, GardenBed, GardenMember, Plant, PlantLibrary, Task, BedPlant, AppSetting, User,
                          WeatherLog, WeatherForecastArchive, WateringEvent, MlWateringSnapshot,
-                         SoilMoistureCheckin)
+                         SoilMoistureCheckin, CanvasPlant, CompostBin, JournalEntry, SeedTray)
 from ..db.session import get_db
 from ..services.auth import get_current_user, member_garden_ids, require_garden
-from ..services.helpers import FROST_DATES, get_or_404, get_season, record_watering_event
+from ..services.helpers import FROST_DATES, get_or_404, get_season, is_kind_of, record_watering_event
 from ..services.storage import delete_static, save_static
 
 router = APIRouter(prefix='/api', tags=['gardens'])
@@ -130,6 +130,31 @@ def _apply_zip(garden: Garden, zip_code: str) -> None:
     _apply_frost(garden, zip_code)
 
 
+def _start_zip_lookup(garden: Garden, zip_code: str) -> None:
+    """Save the new ZIP and drop the old one's location, which no longer applies.
+
+    A ZIP without a latitude is what tells clients the lookup is still running.
+    """
+    garden.zip_code = zip_code
+    garden.city = garden.state = None
+    garden.latitude = garden.longitude = None
+    garden.usda_zone = garden.zone_temp_range = None
+
+
+def _finish_zip_lookup(bind, garden_id: int, zip_code: str) -> None:
+    """Runs after the response is sent: the lookups can take 20 seconds."""
+    with Session(bind, autoflush=False, expire_on_commit=False) as db:
+        garden = db.get(Garden, garden_id)
+        if garden is None:
+            return
+        db.commit()  # hand the connection back while the lookups run
+        _apply_zip(garden, zip_code)
+        # Skip the save if the garden was deleted or moved again meanwhile.
+        current = db.query(Garden.zip_code).filter(Garden.id == garden_id).scalar()
+        if current == zip_code:
+            db.commit()
+
+
 def _serialize_garden(g: Garden) -> dict:
     return {
         'id':                          g.id,
@@ -171,7 +196,7 @@ def api_gardens_list(user: User = Depends(get_current_user), db: Session = Depen
 
 
 @router.post('/gardens')
-def api_gardens_create(body: dict,
+def api_gardens_create(body: dict, background: BackgroundTasks,
                        user: User = Depends(get_current_user),
                        db: Session = Depends(get_db)):
     garden = Garden(
@@ -184,9 +209,12 @@ def api_gardens_create(body: dict,
     db.add(GardenMember(garden_id=garden.id, user_id=user.id, role='owner'))
     zip_code = (body.get('zip_code') or '').strip()
     if zip_code:
-        _apply_zip(garden, zip_code)
+        _start_zip_lookup(garden, zip_code)
+        background.add_task(_finish_zip_lookup, db.get_bind(), garden.id, zip_code)
     db.commit()
-    return _serialize_garden(garden)
+    result = _serialize_garden(garden)
+    db.commit()  # this session stays open until the background lookup ends, so free its connection
+    return result
 
 
 @router.get('/gardens/{garden_id}')
@@ -198,7 +226,7 @@ def api_garden_detail(garden_id: int,
 
 
 @router.put('/gardens/{garden_id}')
-def api_garden_update(garden_id: int, body: dict,
+def api_garden_update(garden_id: int, body: dict, background: BackgroundTasks,
                       user: User = Depends(get_current_user),
                       db: Session = Depends(get_db)):
     garden = require_garden(db, user, garden_id, 'editor')
@@ -216,11 +244,14 @@ def api_garden_update(garden_id: int, body: dict,
         f = body.get('first_frost_date')
         garden.first_frost_date = date.fromisoformat(f) if f else None
     zip_code = (body.get('zip_code') or '').strip()
-    # Re-geocode an unchanged ZIP too when an earlier lookup left no coordinates.
-    if zip_code and (zip_code != garden.zip_code or not garden.latitude):
-        _apply_zip(garden, zip_code)
+    # No latitude means an earlier lookup failed, so saving again retries it.
+    if zip_code and (zip_code != garden.zip_code or garden.latitude is None):
+        _start_zip_lookup(garden, zip_code)
+        background.add_task(_finish_zip_lookup, db.get_bind(), garden.id, zip_code)
     db.commit()
-    return _serialize_garden(garden)
+    result = _serialize_garden(garden)
+    db.commit()  # this session stays open until the background lookup ends, so free its connection
+    return result
 
 
 @router.delete('/gardens/{garden_id}')
@@ -228,16 +259,104 @@ def api_garden_delete(garden_id: int,
                       user: User = Depends(get_current_user),
                       db: Session = Depends(get_db)):
     garden = require_garden(db, user, garden_id, 'owner')
-    # These tables have a NOT NULL garden_id and no cascade on the relationship,
-    # so deleting the garden alone nulls the FK and raises IntegrityError.
-    db.query(WeatherLog).filter_by(garden_id=garden_id).delete()
-    db.query(WeatherForecastArchive).filter_by(garden_id=garden_id).delete()
-    db.query(WateringEvent).filter_by(garden_id=garden_id).delete()
-    db.query(SoilMoistureCheckin).filter_by(garden_id=garden_id).delete()
-    db.query(MlWateringSnapshot).filter_by(garden_id=garden_id).delete()
+    # Nothing cascades from the garden. Tables with a NOT NULL garden_id would raise
+    # IntegrityError, and the rest would be left without a garden, which makes them
+    # visible to every logged-in user.
+    for model in (WeatherLog, WeatherForecastArchive, WateringEvent, SoilMoistureCheckin,
+                  MlWateringSnapshot):
+        db.query(model).filter_by(garden_id=garden_id).delete()
+    # Through the ORM, so links from another garden's rows are cleared.
+    for model in (JournalEntry, SeedTray, CompostBin, CanvasPlant, Task, Plant, GardenBed):
+        for row in db.query(model).filter_by(garden_id=garden_id):
+            db.delete(row)
     db.delete(garden)
     db.commit()
     return {'ok': True}
+
+
+# The library almost never says how long a plant lives, so go by name. Only used to
+# suggest what to keep, and a wrong guess here keeps a plant rather than losing it.
+_PERENNIALS = (
+    'apple', 'apricot', 'artichoke', 'asparagus', 'blackberry', 'blueberry', 'cherry', 'chives',
+    'cranberry', 'currant', 'elderberry', 'fig', 'gooseberry', 'grape', 'hop', 'horseradish',
+    'lavender', 'lemon balm', 'mint', 'oregano', 'peach', 'pear', 'peppermint', 'plum',
+    'raspberry', 'rhubarb', 'rose', 'rosemary', 'sage', 'sorrel', 'spearmint', 'strawberry', 'thyme',
+)
+
+
+def _is_perennial(name: str, entry: Optional[PlantLibrary]) -> bool:
+    if entry and ('perennial' in (entry.duration or '').lower() or entry.type in ('tree', 'shrub')):
+        return True
+    return any(is_kind_of(name, kind) for kind in _PERENNIALS)
+
+
+def _season_plants(db: Session, garden_id: int) -> list[tuple]:
+    """This season's plants as (name, plant, row), once per place each one is in. `row` is
+    its bed or map placement, None for a plant growing in neither. `plant` is None for
+    something only drawn on the map."""
+    placed = (db.query(BedPlant).join(GardenBed, BedPlant.bed_id == GardenBed.id)
+              .filter(GardenBed.garden_id == garden_id).all())
+    drawn = db.query(CanvasPlant).filter_by(garden_id=garden_id).all()
+    found = []
+    for row in placed + drawn:
+        if row.plant:
+            name = row.plant.name
+        else:
+            name = row.label or (row.library_entry.name if row.library_entry else 'Unnamed')
+        found.append((name, row.plant, row))
+    seen = {plant for _, plant, _ in found}
+    growing = db.query(Plant).filter(Plant.garden_id == garden_id,
+                                     Plant.status.notin_(('planning', 'harvested')))
+    return found + [(plant.name, plant, None) for plant in growing if plant not in seen]
+
+
+@router.get('/gardens/{garden_id}/clear')
+def api_garden_clear_preview(garden_id: int,
+                             user: User = Depends(get_current_user),
+                             db: Session = Depends(get_db)):
+    """What clearing would take out, by name, and which of those usually come back."""
+    require_garden(db, user, garden_id, 'owner')
+    plants: dict[str, dict] = {}
+    seen = set()
+    for name, plant, row in _season_plants(db, garden_id):
+        item = plants.setdefault(name, {'name': name, 'count': 0, 'perennial': False})
+        entry = plant.library_entry if plant else row.library_entry
+        item['perennial'] = item['perennial'] or _is_perennial(name, entry)
+        if (plant or row) not in seen:
+            seen.add(plant or row)
+            item['count'] += 1
+    return {'plants': sorted(plants.values(), key=lambda p: (not p['perennial'], p['name'].lower()))}
+
+
+@router.post('/gardens/{garden_id}/clear')
+def api_garden_clear(garden_id: int, body: Optional[dict] = None,
+                     user: User = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """End of season: empty the beds and the planner map, except for plants named in
+    `keep`. Cleared plants stay on record as harvested; plants still being planned, and
+    not placed anywhere, are left alone."""
+    require_garden(db, user, garden_id, 'owner')
+    keep = set((body or {}).get('keep') or [])
+    going = [item for item in _season_plants(db, garden_id) if item[0] not in keep]
+
+    cleared = 0
+    for plant in {plant for _, plant, _ in going if plant}:
+        if plant.garden_id not in (None, garden_id) or any(
+                bp.bed.garden_id != garden_id for bp in plant.bed_plants):
+            continue   # still growing in another garden
+        plant.status = 'harvested'
+        # Plants placed from the bed map belong to a garden only through their bed. Left
+        # without either, they would be visible to every logged-in user.
+        plant.garden_id = garden_id
+        for task in plant.tasks:
+            if not task.completed:
+                db.delete(task)
+        cleared += 1
+    for _, _, row in going:
+        if row:
+            db.delete(row)
+    db.commit()
+    return {'ok': True, 'cleared': cleared}
 
 
 # ── App settings ──────────────────────────────────────────────────────────────
@@ -498,7 +617,7 @@ def api_bulk_care(garden_id: int, body: dict,
             p.last_watered = care_date
             if watering_amount: p.watering_amount = watering_amount
         for bed_id in {bp.bed_id for bp in bps}:
-            record_watering_event(db, garden_id, bed_id, watering_amount, 'bulk')
+            record_watering_event(db, garden_id, bed_id, watering_amount, 'bulk', care_date)
     elif action == 'fertilize':
         fertilizer_type = body.get('fertilizer_type') or None
         fertilizer_npk  = body.get('fertilizer_npk') or None

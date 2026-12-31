@@ -22,6 +22,8 @@ data class Bed(
     @SerialName("pos_x") val posX: Float? = null,
     @SerialName("pos_y") val posY: Float? = null,
     @SerialName("plant_count") val plantCount: Int? = null,
+    // Only the grid response carries this
+    @SerialName("last_watered") val lastWatered: String? = null,
 )
 
 @Serializable
@@ -33,6 +35,8 @@ data class GridPlant(
     @SerialName("plant_name") val plantName: String,
     @SerialName("image_filename") val imageFilename: String? = null,
     @SerialName("spacing_in") val spacingIn: Float? = null,
+    // Null for one just placed
+    val care: BedPlantDetail? = null,
 )
 
 @Serializable

@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.room.Room
 import com.gardenapp.core.database.GardenDatabase
 import com.gardenapp.core.database.MIGRATION_6_7
+import com.gardenapp.core.database.MIGRATION_7_8
 import com.gardenapp.core.database.dao.BedDao
 import com.gardenapp.core.database.dao.CacheDao
 import com.gardenapp.core.database.dao.GardenDao
 import com.gardenapp.core.database.dao.NotificationSettingsDao
+import com.gardenapp.core.database.dao.PendingChangeDao
 import com.gardenapp.core.database.dao.PlantDao
 import com.gardenapp.core.database.dao.TaskDao
 import com.gardenapp.core.database.dao.WeatherDao
@@ -26,7 +28,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): GardenDatabase =
         Room.databaseBuilder(context, GardenDatabase::class.java, "garden_app.db")
-            .addMigrations(MIGRATION_6_7)
+            .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
             .fallbackToDestructiveMigration()
             .build()
 
@@ -51,4 +53,7 @@ object DatabaseModule {
 
     @Provides
     fun provideCacheDao(db: GardenDatabase): CacheDao = db.cacheDao()
+
+    @Provides
+    fun providePendingChangeDao(db: GardenDatabase): PendingChangeDao = db.pendingChangeDao()
 }

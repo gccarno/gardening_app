@@ -33,7 +33,8 @@ class PlantFormViewModel @Inject constructor(
     private val gardenRepository: GardenRepository,
 ) : ViewModel() {
 
-    private val plantId: Int? = savedStateHandle.get<Int>("plantId")?.takeIf { it != -1 }
+    // The route declares no NavType, so the id arrives as a String; get<Int> crashed on edit.
+    private val plantId: Int? = savedStateHandle.get<String>("plantId")?.toIntOrNull()
 
     private val _uiState = MutableStateFlow(PlantFormUiState(
         isEditMode = plantId != null,
@@ -46,7 +47,9 @@ class PlantFormViewModel @Inject constructor(
             val gardens = gardenRepository.gardens.first()
             _uiState.value = _uiState.value.copy(
                 gardens = gardens,
-                selectedGardenId = gardens.firstOrNull()?.id,
+                // When editing, only the plant's own garden may be preselected: this is saved.
+                selectedGardenId = _uiState.value.selectedGardenId
+                    ?: gardens.firstOrNull()?.id.takeIf { plantId == null },
             )
         }
         if (plantId != null) loadPlant()
@@ -90,9 +93,9 @@ class PlantFormViewModel @Inject constructor(
                 plantRepository.updatePlant(
                     id = plantId,
                     name = state.name.trim(),
+                    gardenId = state.selectedGardenId,
                     notes = state.notes.ifBlank { null },
                     plantedDate = state.plantedDate.ifBlank { null },
-                    expectedHarvest = null,
                 )
             } else {
                 plantRepository.createPlant(

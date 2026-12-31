@@ -30,8 +30,24 @@ fun TaskListScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // On every visit, not once per ViewModel: the tab bar keeps the ViewModel alive, so
+    // changes made elsewhere would otherwise not show until the app restarts.
+    LaunchedEffect(Unit) { viewModel.refresh() }
+
     LaunchedEffect(uiState.error) {
         uiState.error?.let { snackbarHostState.showSnackbar(it); viewModel.dismissError() }
+    }
+
+    LaunchedEffect(uiState.justCompleted) {
+        uiState.justCompleted?.let { task ->
+            val result = snackbarHostState.showSnackbar(
+                message = "${task.title} done",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Long,
+            )
+            viewModel.dismissCompleted(task)
+            if (result == SnackbarResult.ActionPerformed) viewModel.toggleComplete(task.id)
+        }
     }
 
     // Day-detail bottom sheet
@@ -61,7 +77,7 @@ fun TaskListScreen(
                         TaskRow(
                             task = task,
                             onClick = { viewModel.selectDay(null); onNavigateToDetail(task.id) },
-                            onComplete = { viewModel.completeTask(task.id) },
+                            onComplete = { viewModel.toggleComplete(task.id) },
                             onDelete = { viewModel.deleteTask(task.id) },
                         )
                         HorizontalDivider()
@@ -144,7 +160,7 @@ fun TaskListScreen(
                                     TaskRow(
                                         task = task,
                                         onClick = { onNavigateToDetail(task.id) },
-                                        onComplete = { viewModel.completeTask(task.id) },
+                                        onComplete = { viewModel.toggleComplete(task.id) },
                                         onDelete = { viewModel.deleteTask(task.id) },
                                     )
                                     HorizontalDivider()

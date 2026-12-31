@@ -28,7 +28,7 @@ fun GardenCard(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete Garden") },
-            text = { Text("Delete \"${garden.name}\"? This cannot be undone.") },
+            text = { Text("Delete \"${garden.name}\" and everything in it, including its beds, plants and tasks? This cannot be undone.") },
             confirmButton = {
                 TextButton(
                     onClick = { showDeleteDialog = false; onDelete() },
@@ -88,11 +88,17 @@ fun GardenCard(
                 if (chips.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         chips.forEach { label ->
-                            SuggestionChip(
-                                onClick = {},
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                                modifier = Modifier.height(24.dp),
-                            )
+                            // A plain label, not a chip: a chip would swallow taps meant for the card.
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }

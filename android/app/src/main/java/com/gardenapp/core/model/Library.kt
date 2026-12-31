@@ -60,6 +60,10 @@ data class LibraryEntry(
     @SerialName("how_to_grow") val howToGrow: JsonElement? = null,
     val faqs: JsonElement? = null,
     val nutrition: JsonElement? = null,
+    // Weeks before the last frost, then weeks after it (negative: before)
+    @SerialName("sow_indoor_weeks") val sowIndoorWeeks: Int? = null,
+    @SerialName("direct_sow_offset") val directSowOffset: Int? = null,
+    @SerialName("transplant_offset") val transplantOffset: Int? = null,
     @SerialName("bloom_months") val bloomMonths: String? = null,
     @SerialName("fruit_months") val fruitMonths: String? = null,
     @SerialName("growth_months") val growthMonths: String? = null,

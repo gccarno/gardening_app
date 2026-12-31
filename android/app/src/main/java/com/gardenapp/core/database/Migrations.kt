@@ -24,3 +24,10 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `cache_meta` (`cache_key` TEXT NOT NULL, `value` TEXT NOT NULL, `fetched_at` INTEGER NOT NULL, PRIMARY KEY(`cache_key`))")
     }
 }
+
+/** Adds the changes waiting to be sent. SQL copied from `schemas/…/8.json`, as above. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `pending_changes` (`key` TEXT NOT NULL, `kind` TEXT NOT NULL, `target_id` INTEGER NOT NULL, `value` TEXT NOT NULL, `day` TEXT NOT NULL, `label` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `error` TEXT, PRIMARY KEY(`key`))")
+    }
+}

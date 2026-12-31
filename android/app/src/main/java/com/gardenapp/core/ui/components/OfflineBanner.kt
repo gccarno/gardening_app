@@ -14,9 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun OfflineBanner(isOffline: Boolean, modifier: Modifier = Modifier) {
+fun OfflineBanner(isOffline: Boolean, waiting: Int, modifier: Modifier = Modifier) {
     AnimatedVisibility(
-        visible = isOffline,
+        visible = isOffline || waiting > 0,
         enter = expandVertically(),
         exit = shrinkVertically(),
         modifier = modifier,
@@ -25,6 +25,7 @@ fun OfflineBanner(isOffline: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.errorContainer)
+                .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -36,10 +37,19 @@ fun OfflineBanner(isOffline: Boolean, modifier: Modifier = Modifier) {
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                "No internet connection — showing cached data",
+                bannerText(isOffline, waiting),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
         }
+    }
+}
+
+fun bannerText(isOffline: Boolean, waiting: Int): String {
+    val changes = if (waiting == 1) "1 change waiting to send" else "$waiting changes waiting to send"
+    return when {
+        waiting == 0 -> "No internet connection — showing cached data"
+        isOffline -> "No internet connection — $changes"
+        else -> changes
     }
 }

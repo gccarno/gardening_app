@@ -20,6 +20,8 @@ data class TaskListUiState(
     val mode: TaskViewMode = TaskViewMode.List,
     val isLoading: Boolean = false,
     val error: String? = null,
+    val busyIds: Set<Int> = emptySet(),
+    val justCompleted: Task? = null,   // offered for undo
     val showCompleted: Boolean = false,
     val selectedDay: String? = null,
     val currentMonthYear: Pair<Int, Int> = run {
@@ -42,7 +44,6 @@ class TaskListViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(tasks = tasks)
             }
         }
-        refresh()
     }
 
     fun refresh() {
@@ -66,13 +67,25 @@ class TaskListViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(showCompleted = !_uiState.value.showCompleted)
     }
 
-    fun completeTask(id: Int) {
+    /** Completes an open task and reopens a completed one. */
+    fun toggleComplete(id: Int) {
+        // A double tap would reverse itself.
+        if (id in _uiState.value.busyIds) return
+        val task = _uiState.value.tasks.find { it.id == id } ?: return
+        _uiState.value = _uiState.value.copy(busyIds = _uiState.value.busyIds + id, justCompleted = null)
         viewModelScope.launch {
-            val result = repository.completeTask(id)
-            if (result is NetworkResult.Error) {
-                _uiState.value = _uiState.value.copy(error = result.message)
-            }
+            val result = repository.setCompleted(task, !task.completed)
+            _uiState.value = _uiState.value.copy(
+                busyIds = _uiState.value.busyIds - id,
+                error = (result as? NetworkResult.Error)?.message ?: _uiState.value.error,
+                justCompleted = (result as? NetworkResult.Success)?.data?.takeIf { it.completed },
+            )
         }
+    }
+
+    fun dismissCompleted(shown: Task) {
+        // Another one may have replaced it meanwhile.
+        if (_uiState.value.justCompleted === shown) _uiState.value = _uiState.value.copy(justCompleted = null)
     }
 
     fun deleteTask(id: Int) {

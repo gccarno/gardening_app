@@ -1,5 +1,7 @@
 package com.gardenapp.feature.plant.list
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,19 +10,29 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gardenapp.core.ui.components.SkeletonList
+import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.Plant
 import com.gardenapp.core.model.SyncChange
+import com.gardenapp.feature.plant.list.components.FROST_SEASON_COLOR
 import com.gardenapp.feature.plant.list.components.GanttChart
+import com.gardenapp.feature.plant.list.components.PlantPicture
+import com.gardenapp.feature.plant.list.components.groupByBed
+import com.gardenapp.feature.plant.list.components.harvestCountdown
+import com.gardenapp.feature.plant.list.components.matches
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,6 +44,11 @@ fun PlantListScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var query by rememberSaveable { mutableStateOf("") }
+
+    // On every visit, not once per ViewModel: the tab bar keeps the ViewModel alive, so
+    // changes made elsewhere would otherwise not show until the app restarts.
+    LaunchedEffect(Unit) { viewModel.refresh() }
 
     LaunchedEffect(uiState.error) {
         uiState.error?.let { snackbarHostState.showSnackbar(it); viewModel.dismissError() }
@@ -81,6 +98,21 @@ fun PlantListScreen(
                 }
             }
 
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search by name, type or bed") },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear search") }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+
+            val found = remember(uiState.plants, query) { uiState.plants.filter { it.matches(query) } }
             when {
                 uiState.isLoading && uiState.plants.isEmpty() -> {
                     SkeletonList()
@@ -88,15 +120,17 @@ fun PlantListScreen(
                 else -> {
                     when (uiState.tab) {
                         PlantTab.Timeline -> GanttTab(
-                            plants = uiState.plants,
-                            lastFrostDate = uiState.lastFrostDate,
-                            firstFrostDate = uiState.firstFrostDate,
+                            plants = found,
+                            gardens = uiState.gardens,
+                            searching = query.isNotBlank(),
                         )
                         else -> {
-                            val filtered = uiState.plants.filter { matchesTab(it, uiState.tab) }
+                            val filtered = found.filter { matchesTab(it, uiState.tab) }
                             PlantTabList(
                                 plants = filtered,
-                                tab = uiState.tab,
+                                gardens = uiState.gardens,
+                                emptyMessage = if (query.isBlank()) emptyMessage(uiState.tab)
+                                else "No match in ${uiState.tab.name}",
                                 onPlantClick = onNavigateToDetail,
                                 onDeletePlant = viewModel::deletePlant,
                             )
@@ -108,17 +142,19 @@ fun PlantListScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlantTabList(
     plants: List<Plant>,
-    tab: PlantTab,
+    gardens: List<Garden>,
+    emptyMessage: String,
     onPlantClick: (Int) -> Unit,
     onDeletePlant: (Int) -> Unit,
 ) {
     if (plants.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                emptyMessage(tab),
+                emptyMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -126,19 +162,35 @@ private fun PlantTabList(
         return
     }
 
+    val groups = remember(plants, gardens) { groupByBed(plants, gardens) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 8.dp),
+        contentPadding = PaddingValues(bottom = 8.dp),
     ) {
-        items(plants, key = { it.id }) { plant ->
-            PlantRow(plant = plant, onClick = { onPlantClick(plant.id) }, onDelete = { onDeletePlant(plant.id) })
-            HorizontalDivider()
+        groups.forEach { group ->
+            stickyHeader(key = group.heading) {
+                Text(
+                    group.heading,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            // A plant in two beds is listed twice, so its id alone isn't a unique key.
+            items(group.plants, key = { "${group.heading}/${it.id}" }) { plant ->
+                PlantRow(plant = plant, onClick = { onPlantClick(plant.id) }, onDelete = { onDeletePlant(plant.id) })
+                HorizontalDivider()
+            }
         }
     }
 }
 
 @Composable
 private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
+    var showMenu by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
 
     if (showConfirm) {
@@ -152,6 +204,7 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
     }
 
     ListItem(
+        leadingContent = { PlantPicture(plant.imageFilename) },
         headlineContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(plant.name, fontWeight = FontWeight.Medium)
@@ -165,19 +218,40 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
         supportingContent = {
             val parts = listOfNotNull(
                 plant.type?.replaceFirstChar(Char::uppercase),
-                plant.bedNames.firstOrNull()?.let { "in $it" },
                 plant.plantedDate?.let { "Planted $it" },
             )
-            if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
+            val harvest = harvestCountdown(plant, LocalDate.now())
+            if (parts.isNotEmpty() || harvest != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
+                    harvest?.let {
+                        LinearProgressIndicator(
+                            progress = { it.progress },
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            drawStopIndicator = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(it.label, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 plant.status?.let {
                     Badge(containerColor = statusContainerColor(it)) { Text(it) }
                 }
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = { showConfirm = true }) {
-                    Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Default.MoreVert, "More options for ${plant.name}")
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Delete plant", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { showMenu = false; showConfirm = true },
+                        )
+                    }
                 }
             }
         },
@@ -185,19 +259,23 @@ private fun PlantRow(plant: Plant, onClick: () -> Unit, onDelete: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GanttTab(plants: List<Plant>, lastFrostDate: String?, firstFrostDate: String?) {
+private fun GanttTab(plants: List<Plant>, gardens: List<Garden>, searching: Boolean) {
     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         // Legend
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-            LegendDot(color = MaterialTheme.colorScheme.primary, label = "Today")
-            if (lastFrostDate != null) LegendDot(color = androidx.compose.ui.graphics.Color(0xFF2196F3), label = "Last frost")
-            if (firstFrostDate != null) LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF9800), label = "First frost")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+            LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF5722), label = "Today")
+            if (gardens.any { it.lastFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFF2196F3), label = "Last frost")
+            if (gardens.any { it.firstFrostDate != null }) LegendDot(color = androidx.compose.ui.graphics.Color(0xFFFF9800), label = "First frost")
+            if (gardens.any { it.lastFrostDate != null && it.firstFrostDate != null }) {
+                LegendDot(color = FROST_SEASON_COLOR, label = "Frost season")
+            }
         }
         if (plants.none { it.plantedDate != null }) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "Add a planted date to plants to see them here",
+                    if (searching) "No match with a planted date" else "Add a planted date to plants to see them here",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -205,8 +283,7 @@ private fun GanttTab(plants: List<Plant>, lastFrostDate: String?, firstFrostDate
         } else {
             GanttChart(
                 plants = plants.filter { it.plantedDate != null },
-                lastFrostDate = lastFrostDate,
-                firstFrostDate = firstFrostDate,
+                gardens = gardens,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -233,7 +310,7 @@ private fun matchesTab(plant: Plant, tab: PlantTab): Boolean = when (tab) {
     PlantTab.Planning -> plant.status == null || plant.status in setOf("planning", "seeded", "germinated", "seedling")
     PlantTab.Growing -> plant.status in setOf("growing", "active", "transplanted")
     PlantTab.Reminders -> {
-        val harvest = plant.expectedHarvest ?: return false
+        val harvest = plant.expectedHarvest?.takeIf { plant.status != "harvested" } ?: return false
         try {
             val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(harvest))
             days in 0..30

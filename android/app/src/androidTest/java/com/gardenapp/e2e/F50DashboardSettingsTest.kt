@@ -1,6 +1,12 @@
 package com.gardenapp.e2e
 
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
@@ -26,6 +32,16 @@ class F50DashboardSettingsTest : ComposeE2eTest() {
         // Rain log's date field is a stable dashboard anchor.
         runCatching { waitForText("Date (YYYY-MM-DD)", timeout = 15_000) }
         E2e.logManifest(mapOf("event" to "dashboard-rendered"))
+
+        // "See all" switches to the Tasks tab.
+        waitForText("See all")
+        // Swipe as well: the floating chat button can cover a link at the bottom of the screen.
+        rule.onNode(hasText("See all")).performScrollTo()
+        rule.onRoot().performTouchInput { swipeUp(startY = centerY, endY = top + height / 8f) }
+        rule.onNode(hasText("See all")).performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = loadTimeout) {
+            rule.onAllNodes(hasContentDescription("Add task")).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test
@@ -38,9 +54,8 @@ class F50DashboardSettingsTest : ComposeE2eTest() {
         E2e.logManifest(mapOf("type" to "canvas_plant",
             "id" to cp.optJSONObject("canvas_plant")?.optInt("id")))
 
-        navTo("Gardens")
-        tap(E2e.runId)
-        runCatching { tap("Planner") }.onFailure { tap("Canvas") }
+        openRunGarden()
+        tapDescription("Open Planner")
         rule.waitForIdle()
         // Canvas draws without semantics; not crashing back to detail is the assertion.
         Thread.sleep(3000)

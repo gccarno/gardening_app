@@ -3,6 +3,8 @@ package com.gardenapp.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -11,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -70,6 +73,8 @@ fun GardenNavGraph() {
     }
 
     Scaffold(
+        // Each screen's own Scaffold makes room for the status bar.
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar {
@@ -80,15 +85,7 @@ fun GardenNavGraph() {
                             selected = navBackStackEntry?.destination?.hierarchy?.any {
                                 it.route == item.screen.route
                             } == true,
-                            onClick = {
-                                navController.navigate(item.screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navController.navigateToTab(item.screen) },
                         )
                     }
                 }
@@ -98,13 +95,16 @@ fun GardenNavGraph() {
         NavHost(
             navController = navController,
             startDestination = Screen.Dashboard.route,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToGarden = { id -> navController.navigate(Screen.GardenDetail.route(id)) },
                     onNavigateToIdentify = { navController.navigate(Screen.Identify.route) },
+                    onNavigateToTasks = { navController.navigateToTab(Screen.Tasks) },
+                    onNavigateToTask = { id -> navController.navigate(Screen.TaskForm.route(id)) },
+                    onNavigateToBed = { id -> navController.navigate(Screen.BedDetail.route(id)) },
                 )
             }
             composable(Screen.Identify.route) {
@@ -278,5 +278,13 @@ private fun SessionStub(title: String, emoji: String, session: String) {
             Text(title, style = MaterialTheme.typography.headlineMedium)
             Text("Coming in $session", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+private fun NavController.navigateToTab(screen: Screen) {
+    navigate(screen.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }

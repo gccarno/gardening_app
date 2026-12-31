@@ -70,9 +70,8 @@ fun CanvasPlannerScreen(
                         onBedSelected = viewModel::selectBed,
                         onPlantSelected = viewModel::selectPlant,
                         onBedMoveLocal = viewModel::moveBedLocal,
-                        onBedMoveCommit = viewModel::commitBedMove,
                         onPlantMoveLocal = viewModel::movePlantLocal,
-                        onPlantMoveCommit = viewModel::commitPlantMove,
+                        onMoveCommit = viewModel::commitMove,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
 

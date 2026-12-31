@@ -53,6 +53,17 @@ interface ApiService {
     @POST("gardens/{id}/fetch-weather")
     suspend fun fetchWeatherHistory(@Path("id") id: Int): JsonElement
 
+    /** What clearing the garden would take out. */
+    @GET("gardens/{id}/clear")
+    suspend fun getClearPreview(@Path("id") id: Int): ClearPreview
+
+    /** Ends the season: empties the beds and planner map, except for the names under "keep". */
+    @POST("gardens/{id}/clear")
+    suspend fun clearGarden(
+        @Path("id") id: Int,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): JsonElement
+
     @POST("gardens/{id}/bulk-care")
     suspend fun bulkCare(
         @Path("id") id: Int,
@@ -61,6 +72,9 @@ interface ApiService {
 
     @GET("gardens/{id}/watering-status")
     suspend fun getWateringStatus(@Path("id") id: Int): JsonElement
+
+    @GET("gardens/{id}/watering-status")
+    suspend fun getBedWatering(@Path("id") id: Int): WateringStatus
 
     @GET("gardens/{id}/annotations")
     suspend fun getAnnotations(@Path("id") id: Int): JsonElement
@@ -128,6 +142,15 @@ interface ApiService {
         @Path("id") id: Int,
         @Body body: Map<String, @JvmSuppressWildcards Any?>,
     ): JsonElement
+
+    @POST("beds/{id}/water")
+    suspend fun waterBed(
+        @Path("id") id: Int,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): WaterBedResponse
+
+    @POST("beds/{id}/water/undo")
+    suspend fun undoWaterBed(@Path("id") id: Int, @Body body: WateringUndo): JsonElement
 
     @GET("beds/{id}/grid")
     suspend fun getBedGrid(@Path("id") id: Int): BedGridResponse
@@ -223,7 +246,10 @@ interface ApiService {
     ): Task
 
     @POST("tasks/{id}/complete")
-    suspend fun toggleTaskComplete(@Path("id") id: Int): Task
+    suspend fun setTaskComplete(
+        @Path("id") id: Int,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): Task
 
     @DELETE("tasks/{id}")
     suspend fun deleteTask(@Path("id") id: Int): JsonElement

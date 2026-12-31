@@ -46,6 +46,7 @@ fun CareTrackingSheet(
     observations: List<PlantObservation>,
     healthScore: HealthScore?,
     obsLoading: Boolean,
+    obsUnavailable: Boolean,
     showObsForm: Boolean,
     obsType: String,
     obsSeverity: Int,
@@ -204,7 +205,7 @@ fun CareTrackingSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Observations", style = MaterialTheme.typography.titleSmall)
-                IconButton(onClick = onShowObsForm) {
+                if (!obsUnavailable) IconButton(onClick = onShowObsForm) {
                     Icon(Icons.Default.Add, "Add observation")
                 }
             }
@@ -224,6 +225,12 @@ fun CareTrackingSheet(
 
             if (obsLoading) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.dp)
+            } else if (obsUnavailable) {
+                Text(
+                    "Observations need signal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else if (observations.isEmpty() && !showObsForm) {
                 Text(
                     "No observations yet. Tap + to add one.",

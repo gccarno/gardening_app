@@ -14,4 +14,11 @@ interface TaskDao {
 
     @Query("DELETE FROM tasks")
     suspend fun deleteAll()
+
+    /** Swap in a full server list, so rows deleted on the server go too. */
+    @Transaction
+    suspend fun replaceAll(tasks: List<TaskEntity>) {
+        deleteAll()
+        upsertAll(tasks)
+    }
 }

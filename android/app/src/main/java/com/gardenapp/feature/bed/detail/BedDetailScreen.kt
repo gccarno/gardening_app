@@ -38,7 +38,14 @@ fun BedDetailScreen(
         uiState.error?.let { snackbarHostState.showSnackbar(it); viewModel.dismissError() }
     }
     LaunchedEffect(uiState.message) {
-        uiState.message?.let { snackbarHostState.showSnackbar(it); viewModel.dismissMessage() }
+        uiState.message?.let {
+            val result = snackbarHostState.showSnackbar(
+                message = it,
+                actionLabel = "Undo".takeIf { uiState.wateringUndo != null },
+                duration = if (uiState.wateringUndo != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoWatering() else viewModel.dismissMessage()
+        }
     }
 
     // Plant picker sheet
@@ -69,11 +76,11 @@ fun BedDetailScreen(
         )
     }
 
-    // Crop-rotation conflict for the plant being placed
+    // Crop-rotation or poor-neighbor conflict for the plant being placed
     uiState.pendingPlacement?.let { entry ->
         AlertDialog(
             onDismissRequest = viewModel::dismissPlacement,
-            title = { Text("Crop rotation warning") },
+            title = { Text("Check before planting") },
             text = { Text(uiState.placementWarning ?: "This family already grows in this bed.") },
             confirmButton = {
                 TextButton(onClick = viewModel::confirmPlacement) { Text("Plant anyway") }
@@ -98,6 +105,7 @@ fun BedDetailScreen(
             observations = uiState.observations,
             healthScore = uiState.healthScore,
             obsLoading = uiState.obsLoading,
+            obsUnavailable = uiState.obsUnavailable,
             showObsForm = uiState.showObsForm,
             obsType = uiState.obsType,
             obsSeverity = uiState.obsSeverity,
@@ -171,12 +179,25 @@ fun BedDetailScreen(
                                     "${bed.widthFt.toInt()}ft × ${bed.heightFt.toInt()}ft · ${uiState.placed.size} plants",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
-                                bed.soilNotes?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                bed.soilPh?.let {
-                                    Text("Soil pH: $it", style = MaterialTheme.typography.bodySmall)
+                                if (uiState.placed.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            bed.lastWatered?.let { "Last watered: ${DateUtil.relativeDate(it)}" }
+                                                ?: "Not watered yet",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Button(
+                                            onClick = viewModel::waterBed,
+                                            enabled = !uiState.isWatering,
+                                            modifier = Modifier.testTag("water-bed"),
+                                        ) { Text("Water this bed") }
+                                    }
                                 }
                             }
                         }
@@ -186,6 +207,38 @@ fun BedDetailScreen(
                             isRefreshing = uiState.isLoading,
                             refreshFailed = uiState.refreshFailed,
                         )
+
+                        // The grid
+                        if (uiState.isLoading || uiState.isPlacing) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+
+                        PlantGrid(
+                            widthFt = bed.widthFt.toInt().coerceAtLeast(1),
+                            heightFt = bed.heightFt.toInt().coerceAtLeast(1),
+                            placed = uiState.placed,
+                            onCellTap = viewModel::onCellTap,
+                            onCellLongPress = viewModel::onCellLongPress,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        // Instructions
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                "Tap empty cell to place a plant  ·  Tap plant to log care  ·  Long press to remove",
+                                modifier = Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+
+                        // Legend
+                        if (uiState.placed.isNotEmpty()) {
+                            PlantLegend(placed = uiState.placed)
+                        }
 
                         // Soil moisture check-in
                         val todayReading = uiState.moistureCheckins
@@ -228,42 +281,29 @@ fun BedDetailScreen(
                             }
                         }
 
-                        // Instructions
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                "Tap empty cell to place a plant  ·  Tap plant to log care  ·  Long press to remove",
-                                modifier = Modifier.padding(10.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-
-                        // The grid
-                        if (uiState.isLoading || uiState.isPlacing) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-
-                        PlantGrid(
-                            widthFt = bed.widthFt.toInt().coerceAtLeast(1),
-                            heightFt = bed.heightFt.toInt().coerceAtLeast(1),
-                            placed = uiState.placed,
-                            onCellTap = viewModel::onCellTap,
-                            onCellLongPress = viewModel::onCellLongPress,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        // Legend
-                        if (uiState.placed.isNotEmpty()) {
-                            PlantLegend(placed = uiState.placed)
-                        }
-
                         // Rotation warnings
                         uiState.rotationWarnings?.let { rw ->
                             if (rw.familiesInBed.isNotEmpty()) {
                                 RotationWarningsCard(rw.familiesInBed.map { "${it.family} (${it.plantName})" })
+                            }
+                        }
+
+                        // Soil details
+                        if (bed.soilNotes != null || bed.soilPh != null) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text("Soil", style = MaterialTheme.typography.titleSmall)
+                                    bed.soilNotes?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    bed.soilPh?.let {
+                                        Text("Soil pH: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
                         }
 

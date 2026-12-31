@@ -7,6 +7,7 @@ import com.gardenapp.core.database.dao.WeatherDao
 import com.gardenapp.core.database.entities.WeatherCacheEntity
 import com.gardenapp.core.database.entities.toEntity
 import com.gardenapp.core.database.entities.toGarden
+import com.gardenapp.core.model.ClearablePlant
 import com.gardenapp.core.model.Garden
 import com.gardenapp.core.model.WeatherData
 import com.gardenapp.core.network.ApiService
@@ -37,7 +38,7 @@ class GardenRepository @Inject constructor(
 
     suspend fun refreshGardens(): NetworkResult<List<Garden>> = try {
         val fresh = api.getGardens()
-        gardenDao.upsertGardens(fresh.map { it.toEntity() })
+        gardenDao.replaceAll(fresh.map { it.toEntity() })
         NetworkResult.Success(fresh)
     } catch (e: Exception) {
         e.toNetworkError("GardenRepository")
@@ -84,6 +85,23 @@ class GardenRepository @Inject constructor(
         NetworkResult.Success(Unit)
     } catch (e: Exception) {
         NetworkResult.Error(e.message ?: "Delete failed")
+    }
+
+    suspend fun getClearPreview(id: Int): NetworkResult<List<ClearablePlant>> = try {
+        NetworkResult.Success(api.getClearPreview(id).plants)
+    } catch (e: Exception) {
+        e.toNetworkError("GardenRepository")
+    }
+
+    suspend fun clearGarden(id: Int, keep: Set<String>): NetworkResult<Unit> = try {
+        api.clearGarden(id, mapOf("keep" to keep.toList()))
+        // Saved copies still show the old plants
+        cacheDao.clearBedGrid()
+        cacheDao.clearPlantDetail()
+        cacheDao.deleteDashboard(id)
+        NetworkResult.Success(Unit)
+    } catch (e: Exception) {
+        e.toNetworkError("GardenRepository")
     }
 
     suspend fun getWeather(gardenId: Int): NetworkResult<WeatherData> = try {

@@ -2,6 +2,7 @@
 Shared constants, lookup tables, and utility functions used across routers.
 """
 import os
+import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -52,6 +53,15 @@ WMO = {
 }
 
 
+# ── Plant names ───────────────────────────────────────────────────────────────
+
+def is_kind_of(name: str, kind: str) -> bool:
+    """Whether a plant name is a sort of `kind`: 'Cherry Tomato' and 'Tomato (Roma)' are
+    both tomatoes, but a 'Potato Bean' isn't a potato."""
+    name = re.split(r'[(,]', name)[0].strip()
+    return re.search(rf'\b{re.escape(kind)}(e?s)?$', name, re.IGNORECASE) is not None
+
+
 # ── Generic helpers ───────────────────────────────────────────────────────────
 
 def get_or_404(db: Session, model, id: int):
@@ -59,6 +69,13 @@ def get_or_404(db: Session, model, id: int):
     if obj is None:
         raise HTTPException(status_code=404, detail=f'{model.__name__} {id} not found')
     return obj
+
+
+def parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail='date must be YYYY-MM-DD')
 
 
 def get_season(today: date) -> tuple[str, str]:
@@ -73,14 +90,18 @@ def get_season(today: date) -> tuple[str, str]:
 
 
 def record_watering_event(db: Session, garden_id: int | None, bed_id: int | None,
-                          amount: str | None, source: str) -> None:
-    """Append a WateringEvent row for the ML flywheel. No-op without a garden_id
-    (e.g. a canvas-only plant not tied to a garden). Caller commits."""
+                          amount: str | None, source: str, day: date):
+    """Append a WateringEvent row for the ML flywheel. `day` is the gardener's date, not
+    the server's: evenings west of UTC are already tomorrow here. No-op without a garden_id
+    (e.g. a canvas-only plant not tied to a garden). Returns the row, if any.
+    Caller commits."""
     from ..db.models import WateringEvent
     if not garden_id:
-        return
-    db.add(WateringEvent(garden_id=garden_id, bed_id=bed_id, event_date=date.today(),
-                         amount=amount, source=source))
+        return None
+    event = WateringEvent(garden_id=garden_id, bed_id=bed_id, event_date=day,
+                          amount=amount, source=source)
+    db.add(event)
+    return event
 
 
 def apply_rain_as_watering(db: Session, garden, lookback_days: int = 7) -> int:

@@ -23,4 +23,11 @@ interface GardenDao {
 
     @Query("DELETE FROM gardens")
     suspend fun deleteAll()
+
+    /** Swap in a full server list, so rows deleted on the server go too. */
+    @Transaction
+    suspend fun replaceAll(gardens: List<GardenEntity>) {
+        deleteAll()
+        upsertGardens(gardens)
+    }
 }
