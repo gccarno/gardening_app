@@ -2,6 +2,11 @@ package com.gardenapp.e2e
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gardenapp.feature.seeds.SeedPhotoReader
@@ -32,6 +37,14 @@ class I80SeedsTest : ComposeE2eTest() {
         seed()?.let { E2e.delete("/api/seeds/${it.getInt("id")}") }
     }
 
+    /** The list holds all of the person's seeds, so this one may be off the screen. */
+    private fun scrollToSeed(matcher: SemanticsMatcher) {
+        waitForTag("seed-list")
+        rule.waitUntil(loadTimeout) {
+            runCatching { rule.onNodeWithTag("seed-list").performScrollToNode(matcher) }.isSuccess
+        }
+    }
+
     @Test
     fun t1_addSeeds_thenAddThemToTheGarden() {
         assumeTrue(E2e.gardenId != null)
@@ -41,16 +54,18 @@ class I80SeedsTest : ComposeE2eTest() {
         type("Plant *", name)
         type("Outdoors: weeks from the last frost", "2")
         tapClickable("Save", substring = false)
-        waitForText(name)
+        scrollToSeed(hasText(name, substring = true))
         assertEquals(2, seed()!!.getInt("direct_sow_offset"))
 
         tapDescription("Edit $name")
         tap("Nearly out")
         tapClickable("Save", substring = false)
-        waitForText("My Seeds")
-        rule.waitUntil(loadTimeout) { seed()!!.getString("amount") == "low" }
+        waitForTag("seed-list")
+        assertEquals("low", seed()!!.getString("amount"))
 
-        tapClickable("Add to garden")
+        val add = "add-seed-${seed()!!.getInt("id")}"
+        scrollToSeed(hasTestTag(add))
+        tapTag(add)
         waitForText("$name added to this garden")
         val tasks = E2e.getArray("/api/tasks?garden_id=${E2e.gardenId}")
         assertEquals(1, (0 until tasks.length()).count { tasks.getJSONObject(it).getString("title").startsWith("Sow $name") })

@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -115,6 +116,7 @@ private fun SeedListContent(
     val today = LocalDate.now()
     val groups = remember(uiState.seeds, today) { groupSeeds(uiState.seeds, today) }
     LazyColumn(
+        modifier = Modifier.testTag("seed-list"),
         // Room for the add button below the last card.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -168,7 +170,7 @@ private fun SeedCard(
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onAdd(seed) }, enabled = enabled) { Text("Add to garden") }
+                TextButton(onClick = { onAdd(seed) }, enabled = enabled, modifier = Modifier.testTag("add-seed-${seed.id}")) { Text("Add to garden") }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { onEdit(seed) }) { Icon(Icons.Default.Edit, "Edit ${seed.name}") }
                 IconButton(onClick = { onDelete(seed) }, enabled = enabled) {
