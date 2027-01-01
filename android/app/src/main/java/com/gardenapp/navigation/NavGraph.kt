@@ -44,6 +44,7 @@ import com.gardenapp.feature.identify.IdentifyScreen
 import com.gardenapp.feature.task.list.TaskListScreen
 import com.gardenapp.feature.journal.JournalScreen
 import com.gardenapp.feature.seedroom.SeedRoomScreen
+import com.gardenapp.feature.seeds.SeedsScreen
 import com.gardenapp.feature.compost.CompostScreen
 
 private data class BottomNavItem(
@@ -149,6 +150,7 @@ fun GardenNavGraph() {
                     onOpenPlanner = { id -> navController.navigate(Screen.CanvasPlanner.route(id)) },
                     onOpenBeds = { id -> navController.navigate(Screen.BedList.route(id)) },
                     onOpenJournal = { id -> navController.navigate(Screen.Journal.route(id)) },
+                    onOpenSeeds = { id -> navController.navigate(Screen.Seeds.route(id)) },
                     onOpenSeedRoom = { id -> navController.navigate(Screen.SeedRoom.route(id)) },
                     onOpenCompost = { id -> navController.navigate(Screen.Compost.route(id)) },
                     onOpenNotifications = { id -> navController.navigate(Screen.NotificationSettings.route(id)) },
@@ -171,6 +173,12 @@ fun GardenNavGraph() {
                 arguments = listOf(navArgument("gardenId") { type = NavType.IntType }),
             ) {
                 SeedRoomScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                Screen.Seeds.route,
+                arguments = listOf(navArgument("gardenId") { type = NavType.IntType }),
+            ) {
+                SeedsScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 Screen.Compost.route,

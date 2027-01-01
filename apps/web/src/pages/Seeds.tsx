@@ -98,7 +98,7 @@ function PlantNameInput({ form, onChange }: { form: SeedForm; onChange: (f: Part
     queryFn: () => send(`/api/library?q=${encodeURIComponent(query)}&best_match=true&per_page=6`, 'GET'),
     enabled: query.length >= 2,
   });
-  const matches = query ? data?.entries ?? [] : [];
+  const matches = query && !form.library_id ? data?.entries ?? [] : [];
 
   return (
     <div>

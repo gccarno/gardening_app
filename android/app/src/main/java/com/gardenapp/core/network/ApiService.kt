@@ -261,6 +261,7 @@ interface ApiService {
         @Query("type") type: String? = null,
         @Query("page") page: Int? = null,
         @Query("per_page") perPage: Int? = null,
+        @Query("best_match") bestMatch: Boolean? = null,
     ): LibraryListResponse
 
     @GET("library/{id}")
@@ -349,6 +350,36 @@ interface ApiService {
 
     @DELETE("seed-room/{id}")
     suspend fun deleteSeedTray(@Path("id") id: Int): JsonElement
+
+    // ── My seeds ─────────────────────────────────────────────────────────────
+    /** The person's seeds, with when to sow each one in this garden. */
+    @GET("seeds")
+    suspend fun getSeeds(@Query("garden_id") gardenId: Int): SeedList
+
+    @POST("seeds")
+    suspend fun createSeed(@Body body: Map<String, @JvmSuppressWildcards Any?>): Seed
+
+    @PUT("seeds/{id}")
+    suspend fun updateSeed(
+        @Path("id") id: Int,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): Seed
+
+    @DELETE("seeds/{id}")
+    suspend fun deleteSeed(@Path("id") id: Int): JsonElement
+
+    @POST("seeds/{id}/add-to-garden")
+    suspend fun addSeedToGarden(
+        @Path("id") id: Int,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): SeedAdded
+
+    @Multipart
+    @POST("seeds/{id}/photo")
+    suspend fun setSeedPhoto(@Path("id") id: Int, @Part image: okhttp3.MultipartBody.Part): Seed
+
+    @DELETE("seeds/{id}/photo")
+    suspend fun removeSeedPhoto(@Path("id") id: Int): Seed
 
     // ── Compost ──────────────────────────────────────────────────────────────
     @GET("gardens/{id}/compost")
