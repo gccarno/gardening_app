@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from apps.backend.app.routers import gardens as gardens_router
-from apps.backend.app.db.models import Garden, Plant, Task
+from apps.backend.app.db.models import Garden, Plant, PlantLibrary, Task
 
 
 @pytest.fixture(autouse=True)
@@ -148,6 +148,27 @@ def test_quick_task_autotitle(client, garden):
     task_id = r.json()['task_id']
     t = client.get(f'/api/tasks/{task_id}').json()
     assert t['title'] == f'Weed {garden.name}'
+
+
+@pytest.mark.parametrize('task_type, dates, due', [
+    ('seeding', dict(sow_indoor_weeks=6, direct_sow_offset=2), '2027-03-04'),
+    ('seeding', dict(direct_sow_offset=-4), '2027-03-18'),
+    ('seeding', dict(direct_sow_offset=0), '2027-04-15'),
+    ('seeding', dict(transplant_offset=2), None),
+    ('transplanting', dict(transplant_offset=0), '2027-04-15'),
+    ('transplanting', dict(transplant_offset=2), '2027-04-29'),
+])
+def test_quick_task_due_date_from_sowing_dates(client, db, garden, task_type, dates, due):
+    garden.last_frost_date = date(2027, 4, 15)
+    entry = PlantLibrary(name='Test crop', **dates)
+    db.add(entry)
+    db.flush()
+    plant = Plant(name='Test crop', garden_id=garden.id, library_id=entry.id)
+    db.add(plant)
+    db.commit()
+    r = client.post(f'/api/gardens/{garden.id}/quick-task',
+                    json={'task_type': task_type, 'plant_id': plant.id})
+    assert client.get(f"/api/tasks/{r.json()['task_id']}").json()['due_date'] == due
 
 
 def test_bulk_care_water(client, db, garden, plant_in_bed):
