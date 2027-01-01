@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Grass
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
@@ -30,6 +31,7 @@ fun GardenDetailScreen(
     onOpenPlanner: (Int) -> Unit,
     onOpenBeds: (Int) -> Unit,
     onOpenJournal: (Int) -> Unit,
+    onOpenSeeds: (Int) -> Unit,
     onOpenSeedRoom: (Int) -> Unit,
     onOpenCompost: (Int) -> Unit,
     onOpenNotifications: (Int) -> Unit,
@@ -118,6 +120,16 @@ fun GardenDetailScreen(
                             Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Garden Journal")
+                        }
+
+                        // My seeds navigation
+                        OutlinedButton(
+                            onClick = { onOpenSeeds(garden.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("My Seeds")
                         }
 
                         // Seed Room navigation

@@ -14,7 +14,7 @@ from starlette.responses import FileResponse
 
 from .db.session import engine
 from .routers import gardens, weather, perenual, beds, plants, tasks, canvas, library, chat, admin, tips
-from .routers import auth, identify, seed_room, observations, journal, compost
+from .routers import auth, identify, seed_room, seeds, observations, journal, compost
 from .routers.weather import run_daily_weather_fetch
 from .services.auth import get_current_user
 from .services.errors import NotConfiguredError
@@ -264,7 +264,7 @@ _require_login = [Depends(get_current_user)]
 for _router in (
     gardens.router, weather.router, perenual.router, beds.router, plants.router,
     tasks.router, canvas.router, library.router, chat.router, tips.router,
-    seed_room.router, observations.router, journal.router, compost.router,
+    seed_room.router, seeds.router, observations.router, journal.router, compost.router,
     identify.router, auth.members_router,
 ):
     app.include_router(_router, dependencies=_require_login)

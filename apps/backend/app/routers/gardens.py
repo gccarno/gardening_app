@@ -19,7 +19,8 @@ from ..db.models import (Garden, GardenBed, GardenMember, Plant, PlantLibrary, T
                          SoilMoistureCheckin, CanvasPlant, CompostBin, JournalEntry, SeedTray)
 from ..db.session import get_db
 from ..services.auth import get_current_user, member_garden_ids, require_garden
-from ..services.helpers import FROST_DATES, get_or_404, get_season, is_kind_of, record_watering_event
+from ..services.helpers import get_or_404, get_season, is_kind_of, record_watering_event
+from ..services.sowing import last_frost, next_date
 from ..services.storage import delete_static, save_static
 
 router = APIRouter(prefix='/api', tags=['gardens'])
@@ -531,26 +532,16 @@ def api_quick_task(garden_id: int, body: dict,
     plant = db.get(Plant, plant_id) if plant_id else None
     lib   = plant.library_entry if plant else None
 
-    # Resolve frost date
-    frost = garden.last_frost_date
-    if not frost and garden.usda_zone:
-        zone_num = ''.join(filter(str.isdigit, garden.usda_zone or ''))
-        spring_str, _ = FROST_DATES.get(zone_num, (None, None))
-        if spring_str and spring_str not in ('none', 'rare', 'unknown'):
-            from datetime import datetime
-            try:
-                frost = datetime.strptime(f'{spring_str} {date.today().year}', '%b %d %Y').date()
-            except ValueError:
-                frost = None
+    frost = last_frost(garden)
 
     # Auto-calculate due date
     if task_type == 'seeding' and lib and frost:
         if lib.sow_indoor_weeks is not None:
-            due_date = frost - timedelta(weeks=lib.sow_indoor_weeks)
+            due_date = next_date(frost, -lib.sow_indoor_weeks)
         elif lib.direct_sow_offset is not None:
-            due_date = frost + timedelta(weeks=lib.direct_sow_offset)
+            due_date = next_date(frost, lib.direct_sow_offset)
     elif task_type == 'transplanting' and lib and lib.transplant_offset is not None and frost:
-        due_date = frost + timedelta(weeks=lib.transplant_offset)
+        due_date = next_date(frost, lib.transplant_offset)
     elif task_type == 'harvest':
         if plant and plant.planted_date and lib and lib.days_to_harvest:
             due_date = plant.planted_date + timedelta(days=lib.days_to_harvest)

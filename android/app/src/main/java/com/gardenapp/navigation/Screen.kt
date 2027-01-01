@@ -73,6 +73,11 @@ sealed class Screen(val route: String) {
         fun route(gardenId: Int) = "gardens/$gardenId/seed-room"
     }
 
+    // My seeds
+    data object Seeds : Screen("gardens/{gardenId}/seeds") {
+        fun route(gardenId: Int) = "gardens/$gardenId/seeds"
+    }
+
     // Compost stack
     data object Compost : Screen("gardens/{gardenId}/compost") {
         fun route(gardenId: Int) = "gardens/$gardenId/compost"

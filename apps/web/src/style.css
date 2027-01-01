@@ -2585,3 +2585,45 @@ details[open] .faq-q::after { content: '▾'; }
 }
 .identify-results { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; }
 .identify-candidate { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+
+/* ── My seeds ────────────────────────────────────────────────────────── */
+.seeds-header { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.seeds-header h1 { margin: 0; flex: 1; }
+.seeds-header select { width: auto; }
+.seeds-message {
+  background: var(--clr-primary-light);
+  color: var(--clr-primary-dark);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+}
+.seed-hint { color: var(--clr-text-muted); font-size: 0.85rem; margin: 0.15rem 0 0.4rem; }
+.card.seed-row { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }
+.seed-row img, .seed-row__blank {
+  width: 56px; height: 56px; flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--clr-primary-light);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem;
+}
+.seed-row__text { flex: 1 1 200px; overflow-wrap: anywhere; }
+.seed-row__buttons { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.seed-editor { display: flex; flex-direction: column; gap: 0.8rem; max-height: 90vh; overflow-y: auto; }
+.modal-box.seed-editor h3 { margin: 0; }
+.seed-editor label { display: block; font-size: 0.9rem; }
+.seed-editor__row, .seed-editor__buttons { display: flex; gap: 0.6rem; }
+.seed-editor__row label { flex: 1; }
+.seed-editor__photo { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.2rem; }
+.seed-editor__photo img { width: 88px; height: 88px; object-fit: cover; border-radius: var(--radius-sm); }
+.seed-editor__weeks { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: 0.9rem; margin-bottom: 0.4rem; }
+.seed-editor__weeks > span:first-child { min-width: 4.5rem; }
+.seed-editor__weeks input { width: 4.5rem; }
+.seed-editor__weeks select { width: auto; }
+.seed-matches { list-style: none; margin: 0.2rem 0 0; border: 1px solid var(--clr-border); border-radius: var(--radius-sm); }
+.seed-matches button {
+  display: block; width: 100%; text-align: left;
+  background: none; color: var(--clr-text); border: none; border-radius: 0; box-shadow: none;
+  padding: 0.4rem 0.7rem;
+}
+.seed-matches button:hover, .seed-matches button:focus { background: var(--clr-primary-light); }

@@ -568,6 +568,30 @@ class CompostBin(Base):
         return f'<CompostBin {self.name}>'
 
 
+class Seed(Base):
+    """A packet of seeds a person has. Theirs, not a garden's."""
+    __tablename__ = 'seed'
+
+    id          = Column(Integer, primary_key=True)
+    user_id     = Column(Integer, ForeignKey('app_user.id'), nullable=False, index=True)
+    library_id  = Column(Integer, ForeignKey('plant_library.id'), nullable=True, index=True)
+    name        = Column(String(100), nullable=False)
+    variety     = Column(String(100), nullable=True)
+    amount      = Column(String(10), nullable=False, default='plenty')  # plenty, some, low
+    packet_year = Column(Integer, nullable=True)
+    notes       = Column(Text, nullable=True)
+    # Same meaning as in plant_library; either one replaces both of the library's.
+    sow_indoor_weeks  = Column(Integer, nullable=True)
+    direct_sow_offset = Column(Integer, nullable=True)
+    photo       = Column(String(200), nullable=True)  # path under static/
+    created_at  = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    library_entry = relationship('PlantLibrary', lazy=True)
+
+    def __repr__(self):
+        return f'<Seed {self.name}>'
+
+
 # ── Auth & sharing ────────────────────────────────────────────────────────────
 
 GARDEN_ROLES = ['viewer', 'editor', 'owner']
