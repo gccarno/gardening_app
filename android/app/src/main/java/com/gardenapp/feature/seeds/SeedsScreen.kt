@@ -36,7 +36,10 @@ fun SeedsScreen(
     var deleting by remember { mutableStateOf<Seed?>(null) }
 
     LaunchedEffect(uiState.message) {
-        uiState.message?.let { snackbarHostState.showSnackbar(it); viewModel.dismissMessage() }
+        uiState.message?.let {
+            snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Long)
+            viewModel.dismissMessage()
+        }
     }
     BackHandler(enabled = form != null, onBack = viewModel::closeForm)
 
