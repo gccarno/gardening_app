@@ -219,6 +219,7 @@ def api_library_list(
     type: Optional[str] = None,
     page: int = 1,
     per_page: int = 50,
+    best_match: bool = False,
     db: Session = Depends(get_db),
 ):
     query = db.query(PlantLibrary)
@@ -227,6 +228,10 @@ def api_library_list(
     if type and type != 'all':
         query = query.filter(PlantLibrary.type == type)
     total = query.count()
+    if q and best_match:
+        # Plants called exactly that, then those starting with it.
+        query = query.order_by(PlantLibrary.name.ilike(q).desc(),
+                               PlantLibrary.name.ilike(f'{q}%').desc())
     entries = (query
                .order_by(PlantLibrary.type, PlantLibrary.name, PlantLibrary.id)
                .offset((page - 1) * per_page)

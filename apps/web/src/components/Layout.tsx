@@ -37,6 +37,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <li><NavLink to="/gardens">Gardens</NavLink></li>
           <li><NavLink to="/planner">Planner</NavLink></li>
           <li><NavLink to="/plants">Plants</NavLink></li>
+          <li><NavLink to="/seeds">Seeds</NavLink></li>
           <li><NavLink to="/tasks">Tasks</NavLink></li>
           <li><NavLink to="/library">Library</NavLink></li>
           <li><NavLink to="/identify">Identify</NavLink></li>

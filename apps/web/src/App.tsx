@@ -18,6 +18,7 @@ const LibraryEdit   = lazy(() => import('./pages/LibraryEdit'));
 const PlantDiff     = lazy(() => import('./pages/PlantDiff'));
 const Planner       = lazy(() => import('./pages/Planner'));
 const SeedRoom      = lazy(() => import('./pages/SeedRoom'));
+const Seeds         = lazy(() => import('./pages/Seeds'));
 const Journal       = lazy(() => import('./pages/Journal'));
 const Compost       = lazy(() => import('./pages/Compost'));
 const Login         = lazy(() => import('./pages/Login'));
@@ -58,6 +59,7 @@ function AppRoutes() {
                   <Route path="/library/:id"       element={<LibraryDetail />} />
                   <Route path="/planner"           element={<Planner />} />
                   <Route path="/seed-room"         element={<SeedRoom />} />
+                  <Route path="/seeds"             element={<Seeds />} />
                   <Route path="/journal"           element={<Journal />} />
                   <Route path="/compost"           element={<Compost />} />
                   <Route path="/identify"          element={<Identify />} />
