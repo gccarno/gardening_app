@@ -544,9 +544,12 @@ def api_quick_task(garden_id: int, body: dict,
                 frost = None
 
     # Auto-calculate due date
-    if task_type == 'seeding' and lib and lib.sow_indoor_weeks and frost:
-        due_date = frost - timedelta(weeks=lib.sow_indoor_weeks)
-    elif task_type == 'transplanting' and lib and lib.transplant_offset and frost:
+    if task_type == 'seeding' and lib and frost:
+        if lib.sow_indoor_weeks is not None:
+            due_date = frost - timedelta(weeks=lib.sow_indoor_weeks)
+        elif lib.direct_sow_offset is not None:
+            due_date = frost + timedelta(weeks=lib.direct_sow_offset)
+    elif task_type == 'transplanting' and lib and lib.transplant_offset is not None and frost:
         due_date = frost + timedelta(weeks=lib.transplant_offset)
     elif task_type == 'harvest':
         if plant and plant.planted_date and lib and lib.days_to_harvest:
