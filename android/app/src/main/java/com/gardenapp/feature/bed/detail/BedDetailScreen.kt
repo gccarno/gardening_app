@@ -54,7 +54,10 @@ fun BedDetailScreen(
             query = uiState.pickerQuery,
             results = uiState.pickerResults,
             isLoading = uiState.pickerLoading,
+            onlySeeds = uiState.pickerOnlySeeds,
+            failed = uiState.pickerFailed,
             onQueryChange = viewModel::onPickerQueryChange,
+            onOnlySeedsChange = viewModel::onPickerOnlySeedsChange,
             onSelect = viewModel::onLibraryEntrySelected,
             onDismiss = viewModel::dismissPicker,
         )

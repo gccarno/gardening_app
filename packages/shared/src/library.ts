@@ -26,13 +26,14 @@ export interface LibraryListResponse {
 export function createLibraryApi(base: string) {
   return {
     fetchLibrary: async (params?: {
-      q?: string; type?: string; page?: number; per_page?: number;
+      q?: string; type?: string; page?: number; per_page?: number; my_seeds?: boolean;
     }): Promise<LibraryListResponse> => {
       const qs = new URLSearchParams();
       if (params?.q)        qs.set('q',        params.q);
       if (params?.type && params.type !== 'all') qs.set('type', params.type);
       if (params?.page)     qs.set('page',     String(params.page));
       if (params?.per_page) qs.set('per_page', String(params.per_page));
+      if (params?.my_seeds) qs.set('my_seeds', 'true');
       const res = await apiFetch(`${base}/library?${qs}`);
       if (!res.ok) throw new Error('Failed to fetch library');
       return res.json();

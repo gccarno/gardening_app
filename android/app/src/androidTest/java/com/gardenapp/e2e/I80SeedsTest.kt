@@ -72,6 +72,23 @@ class I80SeedsTest : ComposeE2eTest() {
     }
 
     @Test
+    fun t3_plantPicker_canShowOnlyYourSeeds() {
+        assumeTrue(E2e.bedId != null)
+        val plants = E2e.getObject("/api/library?q=Cucumber&best_match=true&per_page=1").getJSONArray("entries")
+        val plant = plants.getJSONObject(0)
+        E2e.post("/api/seeds", mapOf("name" to name, "library_id" to plant.getInt("id")))
+        openRunGarden()
+        tap("View Beds")
+        tapFirst(E2e.runId)
+        tapTag("bed-cell-3-3")
+        waitForText("Choose a Plant")
+        tap("Only seeds I have")
+        waitForText(plant.getString("name"))
+        type("Search plants…", "zzzz")
+        waitForText("No results for")
+    }
+
+    @Test
     fun t2_photosAreMadeSmallerBeforeSending() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.cacheDir, "packet.png")

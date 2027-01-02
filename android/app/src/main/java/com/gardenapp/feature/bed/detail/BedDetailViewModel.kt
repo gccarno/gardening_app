@@ -41,6 +41,9 @@ data class BedDetailUiState(
     val pickerQuery: String = "",
     val pickerResults: List<LibraryListEntry> = emptyList(),
     val pickerLoading: Boolean = false,
+    /** Only plants the person has seeds for. */
+    val pickerOnlySeeds: Boolean = false,
+    val pickerFailed: Boolean = false,
     // Pending plant removal (long press → confirm)
     val pendingRemoval: GridPlant? = null,
     // Rotation conflict confirmation before placing a picked plant
@@ -261,7 +264,8 @@ class BedDetailViewModel @Inject constructor(
                 pickerQuery = "",
                 pickerResults = emptyList(),
             )
-            searchLibrary("")
+            searchJob?.cancel()
+            searchJob = viewModelScope.launch { searchLibrary("") }
         }
     }
 
@@ -307,16 +311,20 @@ class BedDetailViewModel @Inject constructor(
         }
     }
 
-    private fun searchLibrary(q: String) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(pickerLoading = true)
-            when (val r = repository.searchLibrary(q)) {
-                is NetworkResult.Success ->
-                    _uiState.value = _uiState.value.copy(pickerResults = r.data.entries, pickerLoading = false)
-                is NetworkResult.Error ->
-                    _uiState.value = _uiState.value.copy(pickerLoading = false)
-                else -> Unit
-            }
+    fun onPickerOnlySeedsChange(onlySeeds: Boolean) {
+        _uiState.value = _uiState.value.copy(pickerOnlySeeds = onlySeeds, pickerResults = emptyList())
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { searchLibrary(_uiState.value.pickerQuery) }
+    }
+
+    private suspend fun searchLibrary(q: String) {
+        _uiState.value = _uiState.value.copy(pickerLoading = true, pickerFailed = false)
+        when (val r = repository.searchLibrary(q, _uiState.value.pickerOnlySeeds)) {
+            is NetworkResult.Success ->
+                _uiState.value = _uiState.value.copy(pickerResults = r.data.entries, pickerLoading = false)
+            is NetworkResult.Error ->
+                _uiState.value = _uiState.value.copy(pickerLoading = false, pickerFailed = true)
+            else -> Unit
         }
     }
 

@@ -7,7 +7,7 @@ import requests as http
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from ..db.models import PlantLibrary, PlantLibraryImage, User
+from ..db.models import PlantLibrary, PlantLibraryImage, Seed, User
 from ..db.session import get_db
 from ..services.auth import get_current_user, member_garden_ids
 from ..services.helpers import ext_from_content_type, get_or_404
@@ -220,9 +220,14 @@ def api_library_list(
     page: int = 1,
     per_page: int = 50,
     best_match: bool = False,
+    my_seeds: bool = False,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     query = db.query(PlantLibrary)
+    if my_seeds:
+        query = query.filter(PlantLibrary.id.in_(
+            db.query(Seed.library_id).filter(Seed.user_id == user.id, Seed.library_id.isnot(None))))
     if q:
         query = query.filter(PlantLibrary.name.ilike(f'%{q}%'))
     if type and type != 'all':

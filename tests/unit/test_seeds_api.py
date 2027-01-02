@@ -198,3 +198,23 @@ def test_library_best_match_first(client, db):
     db.commit()
     names = [e['name'] for e in client.get('/api/library?q=pea&best_match=true').json()['entries']]
     assert names[0] == 'Pea' and names[-1] == 'Chickpea'
+
+
+def test_library_can_list_only_the_plants_you_have_seeds_for(client, db, stranger):
+    basil, leek, kale = (PlantLibrary(name=n) for n in ('Basil', 'Leek', 'Kale'))
+    db.add_all([basil, leek, kale])
+    db.commit()
+    _add(client, name='Basil', library_id=basil.id)
+    _add(client, name='Basil', library_id=basil.id, variety='Thai')
+    _add(client, name='Leek', library_id=leek.id)
+    _add(client, name='Mystery')
+    db.add(Seed(user_id=stranger.id, name='Kale', library_id=kale.id))
+    db.commit()
+
+    def names(query=''):
+        data = client.get(f'/api/library?my_seeds=true{query}').json()
+        assert data['total'] == len(data['entries'])
+        return [e['name'] for e in data['entries']]
+
+    assert names() == ['Basil', 'Leek']
+    assert names('&q=lee') == ['Leek']
