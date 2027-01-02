@@ -5,7 +5,7 @@ import {
   clonePlant, patchLibraryEntry,
 } from '../api/library';
 
-export function useLibrary(params?: { q?: string; type?: string; page?: number }) {
+export function useLibrary(params?: { q?: string; type?: string; page?: number; my_seeds?: boolean }) {
   return useQuery({
     queryKey: ['library', params],
     queryFn: () => fetchLibrary({ ...params, per_page: 50 }),

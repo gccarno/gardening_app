@@ -225,8 +225,12 @@ class BedRepository @Inject constructor(
 
     // ── Library search for plant picker ──────────────────────────────────────
 
-    suspend fun searchLibrary(query: String, page: Int = 1): NetworkResult<LibraryListResponse> = try {
-        val result = api.getLibrary(query = query.takeIf { it.isNotBlank() }, page = page, perPage = 30)
+    suspend fun searchLibrary(query: String, onlySeeds: Boolean): NetworkResult<LibraryListResponse> = try {
+        val result = api.getLibrary(
+            query = query.takeIf { it.isNotBlank() },
+            perPage = 30,
+            mySeeds = true.takeIf { onlySeeds },
+        )
         NetworkResult.Success(result)
     } catch (e: Exception) {
         Log.e(TAG, "searchLibrary error: ${e::class.simpleName}: ${e.message}")

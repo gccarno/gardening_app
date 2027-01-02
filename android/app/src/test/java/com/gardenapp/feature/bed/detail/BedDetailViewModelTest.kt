@@ -6,6 +6,8 @@ import com.gardenapp.core.model.Bed
 import com.gardenapp.core.model.BedGridResponse
 import com.gardenapp.core.model.BedPlantDetail
 import com.gardenapp.core.model.GridPlant
+import com.gardenapp.core.model.LibraryListEntry
+import com.gardenapp.core.model.LibraryListResponse
 import com.gardenapp.core.model.MoistureCheckin
 import com.gardenapp.core.model.RotationWarnings
 import com.gardenapp.core.model.WateredPlant
@@ -20,6 +22,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -84,6 +87,33 @@ class BedDetailViewModelTest {
         assertNull("should not offer to plant on an occupied cell", state.showPickerForCell)
         assertNotNull("care sheet should open for the covering plant", state.careSheetPlant)
         assertEquals(42, state.careSheetPlant?.id)
+    }
+
+    @Test
+    fun `the picker can show only plants there are seeds for, and keeps that for the next cell`() = runTest(dispatcher) {
+        fun found(name: String) = NetworkResult.Success(
+            LibraryListResponse(1, 1, 30, 1, listOf(LibraryListEntry(id = name.length, name = name))))
+        coEvery { repository.searchLibrary(any(), false) } coAnswers { delay(5_000); found("Anything") }
+        coEvery { repository.searchLibrary("", true) } returns found("Kale")
+        coEvery { repository.searchLibrary("to", true) } returns found("Tomato")
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onCellTap(36, 36)
+        vm.onPickerOnlySeedsChange(true)   // while the full list is still loading
+        advanceUntilIdle()
+        assertEquals(listOf("Kale"), vm.uiState.value.pickerResults.map { it.name })
+        vm.onPickerQueryChange("to")
+        advanceUntilIdle()
+        assertEquals(listOf("Tomato"), vm.uiState.value.pickerResults.map { it.name })
+
+        vm.dismissPicker()
+        vm.onCellTap(36, 24)
+        advanceUntilIdle()
+        assertEquals(listOf("Kale"), vm.uiState.value.pickerResults.map { it.name })
+        coEvery { repository.searchLibrary("x", true) } returns NetworkResult.Error("offline")
+        vm.onPickerQueryChange("x")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.pickerFailed)
     }
 
     @Test

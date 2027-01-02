@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { type LibPlant, type GardenPlant, type CanvasPlant, api } from '../types';
 import { plantImageUrl } from '../../../utils/images';
+import OnlySeedsToggle from '../../OnlySeedsToggle';
 
 interface Props {
   gardenId: number;
@@ -23,6 +24,7 @@ export default function PlantSearchPanel({
   const [plantSearch, setPlantSearch] = useState('');
   const [libSearch, setLibSearch] = useState('');
   const [libSearchResults, setLibSearchResults] = useState<LibPlant[]>([]);
+  const [onlySeeds, setOnlySeeds] = useState(false);
   const [libSearchLoading, setLibSearchLoading] = useState(false);
   const [favorites, setFavorites] = useState<LibPlant[]>(() => {
     try { return JSON.parse(localStorage.getItem('plantFavorites') || '[]'); } catch { return []; }
@@ -30,15 +32,17 @@ export default function PlantSearchPanel({
 
   // Debounced library search
   useEffect(() => {
-    if (!libSearch.trim()) { setLibSearchResults([]); return; }
+    if (!libSearch.trim() && !onlySeeds) { setLibSearchResults([]); return; }
     setLibSearchLoading(true);
+    let replaced = false;
     const timer = setTimeout(async () => {
-      const data = await api('GET', `/api/library?q=${encodeURIComponent(libSearch.trim())}&per_page=50`);
+      const data = await api('GET', `/api/library?q=${encodeURIComponent(libSearch.trim())}&per_page=50${onlySeeds ? '&my_seeds=true' : ''}`);
+      if (replaced) return;
       setLibSearchResults((data.entries || []) as LibPlant[]);
       setLibSearchLoading(false);
     }, 300);
-    return () => clearTimeout(timer);
-  }, [libSearch]);
+    return () => { replaced = true; clearTimeout(timer); };
+  }, [libSearch, onlySeeds]);
 
   function toggleFavorite(plant: LibPlant, e: React.MouseEvent) {
     e.stopPropagation();
@@ -56,7 +60,7 @@ export default function PlantSearchPanel({
   }
 
   const filteredGarden = gardenPlants.filter(p => p.name.toLowerCase().includes(plantSearch.toLowerCase()));
-  const filteredLib = libSearch.trim() ? libSearchResults : libPlants.filter(p => p.name.toLowerCase().includes(plantSearch.toLowerCase()));
+  const filteredLib = libSearch.trim() || onlySeeds ? libSearchResults : libPlants.filter(p => p.name.toLowerCase().includes(plantSearch.toLowerCase()));
 
   const gardenGroups = useMemo(() => {
     const map = new Map<string, GardenPlant[]>();
@@ -180,6 +184,8 @@ export default function PlantSearchPanel({
               style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#9ab49a', fontSize: '0.9rem', padding: 0, lineHeight: 1 }}>×</button>
           )}
         </div>
+        <OnlySeedsToggle checked={onlySeeds} onChange={setOnlySeeds}
+                         empty={!libSearchLoading && !libSearch.trim() && filteredLib.length === 0} />
         <ul style={{ listStyle: 'none', padding: 0, margin: '0.3rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.2rem', maxHeight: '250px', overflowY: 'auto' }}>
           {libSearchLoading && <li style={{ fontSize: '0.75rem', color: '#9ab49a', padding: '0.2rem 0.4rem' }}>Searching…</li>}
           {!libSearchLoading && libSearch.trim() && filteredLib.length === 0 && (

@@ -20,7 +20,10 @@ fun PlantPickerSheet(
     query: String,
     results: List<LibraryListEntry>,
     isLoading: Boolean,
+    onlySeeds: Boolean,
+    failed: Boolean,
     onQueryChange: (String) -> Unit,
+    onOnlySeedsChange: (Boolean) -> Unit,
     onSelect: (LibraryListEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -42,13 +45,24 @@ fun PlantPickerSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(Modifier.height(8.dp))
+            FilterChip(
+                selected = onlySeeds,
+                onClick = { onOnlySeedsChange(!onlySeeds) },
+                label = { Text("Only seeds I have") },
+            )
 
             when {
                 isLoading -> Box(
                     modifier = Modifier.fillMaxWidth().height(120.dp),
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator() }
+
+                // Without this, no signal would look like having no seeds.
+                onlySeeds && failed -> PickerNote("Your seeds couldn't be loaded. This needs signal.")
+
+                onlySeeds && results.isEmpty() && query.isBlank() -> PickerNote(
+                    "No seeds to show yet. In My Seeds, add your packets and pick each plant from the library.",
+                )
 
                 results.isEmpty() && query.isNotBlank() -> Box(
                     modifier = Modifier.fillMaxWidth().height(80.dp),
@@ -84,6 +98,13 @@ fun PlantPickerSheet(
         }
     }
 }
+
+@Composable
+private fun PickerNote(text: String) = Text(
+    text,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(top = 8.dp, bottom = 40.dp),
+)
 
 @Composable
 private fun difficultyColor(difficulty: String): androidx.compose.ui.graphics.Color = when (difficulty.lowercase()) {

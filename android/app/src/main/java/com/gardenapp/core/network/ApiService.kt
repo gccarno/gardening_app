@@ -262,6 +262,7 @@ interface ApiService {
         @Query("page") page: Int? = null,
         @Query("per_page") perPage: Int? = null,
         @Query("best_match") bestMatch: Boolean? = null,
+        @Query("my_seeds") mySeeds: Boolean? = null,
     ): LibraryListResponse
 
     @GET("library/{id}")

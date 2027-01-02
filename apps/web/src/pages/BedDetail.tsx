@@ -7,6 +7,7 @@ import { useLibrary } from '../hooks/useLibrary';
 import { fetchBedPlant } from '../api/beds';
 import type { BedPlantDetail, GridPlant, MoistureLevel } from '../api/beds';
 import { plantImageUrl } from '../utils/images';
+import OnlySeedsToggle from '../components/OnlySeedsToggle';
 
 const MOISTURE_OPTIONS: { level: MoistureLevel; label: string }[] = [
   { level: 'dry', label: 'Dry' },
@@ -39,10 +40,13 @@ export default function BedDetail() {
   const todaysCheckin = checkins?.find(c => c.check_date === todayStr);
 
   const [libSearch, setLibSearch] = useState('');
-  const { data: libData } = useLibrary({ q: libSearch || undefined });
+  const [onlySeeds, setOnlySeeds] = useState(false);
+  const { data: libData, isSuccess: libLoaded, isPlaceholderData: libStale } = useLibrary({ q: libSearch || undefined, my_seeds: onlySeeds || undefined });
   const libEntries = libData?.entries ?? [];
 
-  const [selectedLibId, setSelectedLibId] = useState<number | null>(null);
+  const [pickedLibId, setSelectedLibId] = useState<number | null>(null);
+  // Only what the list shows can be placed, not a plant that a search or the seeds filter has hidden.
+  const selectedLibId = libEntries.some(e => e.id === pickedLibId) ? pickedLibId : null;
   const [placed, setPlaced] = useState<Record<string, GridPlant>>({});
 
   const { data: rotationData } = useQuery({
@@ -265,6 +269,8 @@ export default function BedDetail() {
             onChange={e => setLibSearch(e.target.value)}
             style={{ marginBottom: '0.4rem' }}
           />
+          <OnlySeedsToggle checked={onlySeeds} onChange={setOnlySeeds}
+                           empty={libLoaded && !libStale && !libSearch && libEntries.length === 0} />
           <select
             className="bed-plant-select"
             size={8}
@@ -272,6 +278,8 @@ export default function BedDetail() {
             value={selectedLibId ?? ''}
             onChange={e => setSelectedLibId(parseInt(e.target.value))}
           >
+            {/* Without this the browser highlights the first plant, and clicking it does nothing. */}
+            <option value="" hidden />
             {libEntries.map(e => (
               <option key={e.id} value={e.id}>{e.name}{e.type ? ` (${e.type})` : ''}</option>
             ))}
