@@ -89,7 +89,7 @@ body {
 }
 
 nav {
-  background: var(--clr-text);
+  background: #23301f;   /* stays dark in dark mode, where --clr-text turns pale */
   color: #f2efe4;
   display: flex;
   align-items: center;
@@ -736,10 +736,12 @@ main.fullwidth { max-width: none; margin: 0; padding: 0; }
 }
 
 .plant-tab {
+  background: none;
+  border-radius: 0;
   padding: 0.5rem 1.25rem;
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--clr-text-muted);
+  color: color-mix(in srgb, var(--clr-text-muted) 75%, var(--clr-text));
   text-decoration: none;
   border-bottom: 2px solid transparent;
   margin-bottom: -2px;
@@ -749,7 +751,7 @@ main.fullwidth { max-width: none; margin: 0; padding: 0; }
   transition: color var(--transition);
 }
 
-.plant-tab:hover { color: var(--clr-heading); }
+.plant-tab:hover { background: none; box-shadow: none; color: var(--clr-heading); }
 
 .plant-tab.active {
   color: var(--clr-heading);
@@ -759,7 +761,7 @@ main.fullwidth { max-width: none; margin: 0; padding: 0; }
 .tab-count {
   display: inline-block;
   background: var(--clr-fern);
-  color: var(--clr-text-muted);
+  color: color-mix(in srgb, var(--clr-text-muted) 75%, var(--clr-text));
   border-radius: var(--radius-full);
   padding: 0 0.4rem;
   font-size: 0.75rem;
