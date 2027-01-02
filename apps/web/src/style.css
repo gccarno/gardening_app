@@ -130,6 +130,13 @@ nav ul a.active {
   border-bottom-color: var(--clr-accent-soft);
 }
 
+/* Too narrow for one line: the links go below the title and buttons. */
+@media (max-width: 860px) {
+  nav { flex-wrap: wrap; gap: 0.5rem; padding: 0.6rem 1rem; }
+  nav ul { order: 1; width: 100%; flex-wrap: wrap; gap: 0 1.25rem; }
+  nav ul a { display: inline-block; padding: 0.35rem 0; }
+}
+
 main {
   max-width: 860px;
   margin: 2rem auto;
@@ -464,6 +471,11 @@ main.fullwidth { max-width: none; margin: 0; padding: 0; }
   font-size: 0.9rem;
 }
 
+/* The table scrolls sideways by itself, not the whole page. */
+@media (max-width: 860px) {
+  .lib-table { display: block; overflow-x: auto; }
+}
+
 .lib-table th {
   text-align: left;
   padding: 0.5rem 0.75rem;
@@ -717,6 +729,7 @@ main.fullwidth { max-width: none; margin: 0; padding: 0; }
 /* Plant sub-tabs */
 .plant-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0;
   border-bottom: 2px solid var(--clr-rule);
   margin-bottom: 1.5rem;
