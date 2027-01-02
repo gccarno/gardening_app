@@ -89,7 +89,7 @@ body {
 }
 
 nav {
-  background: var(--clr-text);
+  background: #23301f;   /* stays dark in dark mode, where --clr-text turns pale */
   color: #f2efe4;
   display: flex;
   align-items: center;
